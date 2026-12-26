@@ -3,6 +3,7 @@
   import Pendaftaran from './Pendaftaran.svelte';
   import Karyawan from './Karyawan.svelte';
   import ManagementProperty from './ManagementProperty.svelte';
+  import Overview from './Overview.svelte';
   import Pengguna from './Pengguna.svelte';
   import { page, canLeave } from './shared.js';
 
@@ -10,6 +11,7 @@
 
   // managers: hanya tampil untuk Super Admin dan Admin. Server juga menolak yang lain.
   const ALL = [
+    { path: '/', label: 'Dashboard', icon: 'M4 4h7v9H4ZM13 4h7v5h-7ZM13 11h7v9h-7ZM4 15h7v5H4Z' },
     { path: '/pendaftaran-property', label: 'Pendaftaran Property', icon: 'M3 10.5 12 4l9 6.5M5.5 9v11h13V9M12 11.5v5M9.5 14h5' },
     { path: '/management-property', label: 'Management Property', icon: 'M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M7 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0' },
     { path: '/karyawan', label: 'Karyawan', icon: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18.5 14.5a6.5 6.5 0 0 1 3 5.5', children: [{ path: '/karyawan/rekrutmen', label: 'Rekrutmen' }, { path: '/karyawan/posisi', label: 'Setting Posisi Karyawan' }] },
@@ -113,7 +115,9 @@
   </header>
 
   <main aria-label={child?.label ?? active?.label ?? 'Dashboard'}>
-    {#if active?.path === '/pendaftaran-property'}
+    {#if active?.path === '/'}
+      <Overview {open} />
+    {:else if active?.path === '/pendaftaran-property'}
       <Pendaftaran {path} {open} {go} />
     {:else if active?.path === '/management-property'}
       <ManagementProperty {path} {open} {go} {tidy} />

@@ -22,6 +22,7 @@ type server struct {
 	auth         *Auth
 	secureCookie bool
 	files        fileStore
+	places       locator
 }
 
 func (s *server) handler() http.Handler {
@@ -38,6 +39,7 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("GET /api/pilihan", s.staff(s.options))
 	mux.HandleFunc("GET /api/villa", s.staff(s.listVillas))
 	mux.HandleFunc("GET /api/property", s.staff(s.listUnits))
+	mux.HandleFunc("GET /api/peta", s.staff(s.villaMap))
 	mux.HandleFunc("GET /api/property/{id}", s.staff(s.getUnit))
 	mux.HandleFunc("PUT /api/property/{id}/orang", s.staff(s.savePeople))
 	mux.HandleFunc("PUT /api/property/{id}/identitas", s.staff(s.saveProperty))
