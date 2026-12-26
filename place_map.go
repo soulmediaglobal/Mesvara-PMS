@@ -156,7 +156,7 @@ type villaPlace struct {
 	ID      int64  `json:"id"`
 	Wilayah string `json:"wilayah"` // dipakai untuk titik perkiraan kalau link belum terbaca
 	Point   *point `json:"point"`
-	link    string
+	Link    string `json:"link"`
 }
 
 // villaMap mengirim titik semua property yang link Maps-nya sudah diisi.
@@ -170,7 +170,7 @@ func (s *server) villaMap(w http.ResponseWriter, r *http.Request, _ User) {
 	defer rows.Close()
 	for rows.Next() {
 		p := &villaPlace{}
-		if err := rows.Scan(&p.ID, &p.Wilayah, &p.link); err != nil {
+		if err := rows.Scan(&p.ID, &p.Wilayah, &p.Link); err != nil {
 			serverError(w, err)
 			return
 		}
@@ -187,7 +187,7 @@ func (s *server) villaMap(w http.ResponseWriter, r *http.Request, _ User) {
 		wait.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			p.Point = s.places.find(r.Context(), p.link)
+			p.Point = s.places.find(r.Context(), p.Link)
 		})
 	}
 	wait.Wait()

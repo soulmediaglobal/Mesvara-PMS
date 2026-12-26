@@ -151,6 +151,7 @@
   nav .sub { min-height: 36px; margin-left: 19px; padding: 0 8px; font-size: 13px; letter-spacing: -0.02em; border-radius: 8px; }
   header { display: flex; align-items: center; justify-content: flex-end; gap: 14px; padding: 20px 24px; }
   header p { font-size: 14px; color: #f0b9a6; }
+  header button { position: relative; z-index: 1; } /* judul Dashboard naik sampai ke baris ini, jangan sampai menutupi tombolnya */
   button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; font: inherit; font-size: 14px; font-weight: 500; white-space: nowrap; color: #d4cfc3; background: rgb(15 20 19 / 0.7); border: 1px solid #766b4c; border-radius: 8px; cursor: pointer; transition: background-color 0.15s, color 0.15s; }
   button:hover { color: #f6f0e5; background: rgb(216 174 82 / 0.14); }
   button:disabled { opacity: 0.6; cursor: default; }
