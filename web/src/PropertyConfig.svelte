@@ -29,6 +29,15 @@
     { label: 'Kelengkapan Data', path: 'kelengkapan' },
   ];
 
+  // Di HP tabnya jadi bar bawah: empat yang paling sering dibuka, sisanya di lembar "Lainnya".
+  const DOCK = [
+    { label: 'Intisari', path: 'intisari', icon: 'M4 20V11M10 20V4M16 20v-6M21 20H3' },
+    { label: 'Booking', path: 'booking', icon: 'M4 6h16v14H4ZM4 10.5h16M8.5 3.5v4M15.5 3.5v4' },
+    { label: 'Arus Kas', path: 'arus-kas', icon: 'M7 4v15M3.5 15.5 7 19l3.5-3.5M17 20V5M13.5 8.5 17 5l3.5 3.5' },
+    { label: 'Kegiatan', path: 'kegiatan', icon: 'M5 4h14v17H5ZM8.5 9h7M8.5 13h7M8.5 17h4' },
+  ];
+  const REST = TABS.filter((t) => !DOCK.some((d) => d.path === t.path));
+
   // tab: alamat tab, kosong untuk Profile. sub: nama ruangan, 'baru', atau kosong.
   // id: alamat property, yaitu namanya. Nomornya juga diterima, lalu alamatnya dirapikan.
   let { id, tab, sub, base, open, go, tidy } = $props();
@@ -70,6 +79,12 @@
     tab;
     const now = tabs?.querySelector('[aria-current]');
     if (now) tabs.scrollLeft = now.offsetLeft - tabs.offsetLeft - 24;
+  });
+
+  let sheet = $state();
+  $effect(() => {
+    tab;
+    sheet?.close();
   });
 
   const src = (photo) => `/api/foto/${photo}`;
@@ -125,8 +140,13 @@
 
 {#snippet arrow()}<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M14 8H2M7 3 2 8l5 5" /></svg>{/snippet}
 
+<svelte:window onresize={() => { if (innerWidth > 900) sheet?.close(); }} />
+
+{#snippet icon(d)}<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path {d} /></svg>{/snippet}
+
 <div class="cfg">
-<header class="hero">
+<!-- Di HP banner lengkap hanya tampil di Profile. -->
+<header class={['hero', tab !== '' && 'slim']}>
   <img class="banner" src={cover ? src(cover) : latar} alt="" />
   <div class="fade"></div>
   <div class="words">
@@ -169,7 +189,6 @@
   {:else if property}
     <nav class="tabs" bind:this={tabs} aria-label="Bagian konfigurasi">
       {#each TABS as t (t.label)}
-
         <a href={link(t)} aria-current={t.path === tab ? 'page' : undefined} onclick={(e) => open(e, link(t))}>{t.label}</a>
       {/each}
     </nav>
@@ -201,6 +220,25 @@
     {/if}
   {/if}
 </div>
+
+{#if property}
+  <nav class="dock" aria-label="Bagian property">
+    {#each DOCK as t (t.path)}
+      <a href={link(t)} aria-current={t.path === tab ? 'page' : undefined} onclick={(e) => open(e, link(t))}>{@render icon(t.icon)}{t.label}</a>
+    {/each}
+    <button type="button" class={[REST.some((t) => t.path === tab) && 'now']} aria-haspopup="dialog" onclick={() => sheet.showModal()}>{@render icon('M5 12h.01M12 12h.01M19 12h.01')}Lainnya</button>
+  </nav>
+  <!-- Klik di area gelap mengenai dialog-nya sendiri, bukan isinya. -->
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+  <dialog bind:this={sheet} aria-label="Bagian lainnya" onclick={(e) => { if (e.target === sheet) sheet.close(); }}>
+    <div class="sheet">
+      <p><b>{property.name}</b><button type="button" class="edge" onclick={() => sheet.close()}>Tutup</button></p>
+      {#each REST as t (t.label)}
+        <a href={link(t)} aria-current={t.path === tab ? 'page' : undefined} onclick={(e) => { if (t.path === tab) sheet.close(); open(e, link(t)); }}>{t.label}</a>
+      {/each}
+    </div>
+  </dialog>
+{/if}
 </div>
 
 <style>
@@ -232,6 +270,7 @@
   .change input::file-selector-button { cursor: inherit; }
 
   .content { padding: 0 28px 40px; }
+  .dock, dialog { display: none; }
   .tabs { display: flex; gap: 0; position: sticky; top: 0; z-index: 5; margin-bottom: 22px; background: #0b1011; border-bottom: 1px solid #3b4240; overflow-x: auto; scrollbar-width: none; }
   .tabs a { flex: none; display: grid; align-content: center; min-height: 44px; padding: 0 clamp(8px, 1.6vw - 11px, 18px); font-size: 14px; line-height: 1.3; white-space: nowrap; color: #c5c0b4; border-bottom: 2px solid transparent; }
   .tabs a:first-child { padding-left: 0; }
@@ -251,9 +290,40 @@
     .name { flex-basis: 100%; }
     .state { min-height: 30px; padding: 0 12px; font-size: 13px; }
     .change { position: absolute; top: 8px; right: 16px; }
-    .content { padding: 0 16px 40px; }
-    .tabs { margin: 0 -16px 20px; padding: 0 4px; }
-    .tabs a { padding: 0 12px; }
-    .tabs a:first-child { padding-left: 12px; }
+    .content { padding: 0 16px 100px; }
+    .tabs { display: none; }
+    /* Tombol utama tetap di samping judul tab. */
+    .content :global(:is(.top, .title):has(> h2 + :is(.gold, .buttons))) { flex-wrap: nowrap; gap: 12px; }
+    .content :global(:is(.top, .title) > h2:has(+ :is(.gold, .buttons))) { flex: 1 1 0; overflow-wrap: normal; }
+    .content :global(h2 + :is(.gold, .buttons)) { flex: none; }
+    .content :global(h2 + .buttons > button) { padding: 0 11px; font-size: 13px; }
+
+    /* Selain di Profile: cukup kembali, nama, dan status. */
+    .hero { margin-bottom: 16px; }
+    .slim { --tall: 0px; border-bottom: 1px solid #2b3231; }
+    .slim :is(.banner, .fade, .meta, .kind, .change) { display: none; }
+    .slim .words { gap: 0; padding: 4px 16px 12px; }
+    .slim .foot { flex-wrap: nowrap; align-items: center; gap: 12px; }
+    .slim .name { flex: 1 1 0; }
+    .slim h1 { font-size: 24px; }
+    .slim h1.long { font-size: 19px; }
+
+    .dock { position: fixed; right: 0; bottom: 0; left: 0; z-index: 6; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 0 4px env(safe-area-inset-bottom); background: #0f1413; border-top: 1px solid #3f3922; }
+    .dock :is(a, button) { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 60px; padding: 0; font: inherit; font-size: 12px; font-weight: 500; color: #c5c0b4; background: none; border: 0; border-top: 2px solid transparent; border-radius: 0; cursor: pointer; }
+    .dock button :global(svg) { stroke-width: 3; }
+    .dock :is([aria-current], .now) { font-weight: 600; color: #ebcd88; border-color: #ebcd88; }
+    .dock :is(a, button):focus-visible { outline-offset: -3px; }
+    /* Saat mengetik, bar disembunyikan supaya tidak menutupi isian di atas keyboard. */
+    :global(.cfg:has(.content :is(textarea, input:not([type='checkbox'], [type='radio'], [type='file'])):focus)) .dock { display: none; }
+
+    dialog[open] { display: block; }
+    dialog { width: 100%; max-width: none; max-height: 85dvh; margin: auto 0 0; padding: 0; color: #f6f0e5; background: #0f1413; border: 0; border-top: 1px solid #6b5a2b; border-radius: 16px 16px 0 0; animation: naik 0.18s ease-out; }
+    dialog::backdrop { background: rgb(0 0 0 / 0.62); }
+    .sheet { display: grid; gap: 4px; padding: 14px 16px calc(20px + env(safe-area-inset-bottom)); }
+    .sheet p { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 8px; padding-left: 12px; font-size: 14px; color: #b5b0a4; }
+    .sheet a { display: flex; align-items: center; min-height: 48px; padding: 0 12px; font-size: 15px; font-weight: 500; color: #d4cfc3; border-radius: 8px; }
+    .sheet a[aria-current] { font-weight: 600; color: #211a0b; background: #cfa953; }
   }
+  @keyframes naik { from { transform: translateY(100%); } }
+  @media (prefers-reduced-motion: reduce) { dialog { animation: none; } }
 </style>
