@@ -40,7 +40,11 @@
     go(to);
   }
 
+  // Menu di HP: panel yang dibuka dari tombol burger.
+  let drawer;
+
   function go(to, replace = false) {
+    drawer.close();
     if (!canLeave()) return;
     if (replace) history.replaceState(null, '', to);
     else if (to !== path) history.pushState(null, '', to);
@@ -57,6 +61,7 @@
 
   // Tombol Back di browser. Kalau batal pergi, alamatnya dikembalikan.
   function onBack() {
+    drawer.close();
     if (canLeave()) path = current();
     else history.pushState(null, '', path);
   }
@@ -80,39 +85,74 @@
 </script>
 
 <svelte:head><title>{child?.label ?? active?.label ?? 'Dashboard'} · Mesvara</title></svelte:head>
-<svelte:window onpopstate={onBack} onbeforeunload={(e) => { if (page.unsaved) e.preventDefault(); }} />
+<svelte:window onpopstate={onBack} onbeforeunload={(e) => { if (page.unsaved) e.preventDefault(); }} onresize={() => { if (innerWidth > 900) drawer.close(); }} />
+
+{#snippet menu()}
+  <nav aria-label="Menu utama">
+    {#each MENU as item (item.path)}
+      <a href={item.path} aria-current={item === active && !child ? 'page' : undefined} onclick={(e) => open(e, item.path)}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d={item.icon} />
+        </svg>
+        {item.label}
+      </a>
+      {#each item.children ?? [] as sub (sub.path)}
+        <a class="sub" href={sub.path} aria-current={sub === child ? 'page' : undefined} onclick={(e) => open(e, sub.path)}>{sub.label}</a>
+      {/each}
+    {/each}
+  </nav>
+{/snippet}
+
+{#snippet exit()}
+  {#if failed}<p role="alert">Belum bisa keluar. Coba lagi.</p>{/if}
+  <button type="button" onclick={logout} disabled={leaving}>
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9" />
+    </svg>
+    Keluar
+  </button>
+{/snippet}
 
 <div class={['shell', wide && 'wide']}>
   <aside>
     <a class="brand" href="/" onclick={(e) => open(e, '/')}>
       <img src={logo} alt="Mesvara, ke dashboard" width="98" height="110" />
     </a>
-    <nav aria-label="Menu utama">
-      {#each MENU as item (item.path)}
-        <a href={item.path} aria-current={item === active && !child ? 'page' : undefined} onclick={(e) => open(e, item.path)}>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
-            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d={item.icon} />
-          </svg>
-          {item.label}
-        </a>
-        {#each item.children ?? [] as sub (sub.path)}
-          <a class="sub" href={sub.path} aria-current={sub === child ? 'page' : undefined} onclick={(e) => open(e, sub.path)}>{sub.label}</a>
-        {/each}
-      {/each}
-    </nav>
+    {@render menu()}
   </aside>
 
-  <header>
-    {#if failed}<p role="alert">Belum bisa keluar. Coba lagi.</p>{/if}
-    <button type="button" onclick={logout} disabled={leaving}>
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
-        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9" />
+  <header>{@render exit()}</header>
+
+  <div class="top">
+    <button type="button" aria-haspopup="dialog" onclick={() => drawer.showModal()}>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+        <path d="M4 6h16M4 12h16M4 18h16" />
       </svg>
-      Keluar
+      Menu
     </button>
-  </header>
+    <a href="/" onclick={(e) => open(e, '/')}><img src={logo} alt="Mesvara, ke dashboard" width="98" height="110" /></a>
+    <span>{child?.label ?? active?.label ?? ''}</span>
+  </div>
+
+  <!-- Klik di area gelap mengenai dialog-nya sendiri, bukan isinya. -->
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+  <dialog bind:this={drawer} aria-label="Menu" onclick={(e) => { if (e.target === drawer) drawer.close(); }}>
+    <div class="panel">
+      <div class="close">
+        <img src={logo} alt="" width="98" height="110" />
+        <button type="button" onclick={() => drawer.close()}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6 6 18" />
+          </svg>
+          Tutup
+        </button>
+      </div>
+      {@render menu()}
+      <div class="exit">{@render exit()}</div>
+    </div>
+  </dialog>
 
   <main aria-label={child?.label ?? active?.label ?? 'Dashboard'}>
     {#if active?.path === '/'}
@@ -150,11 +190,12 @@
   nav a[aria-current] { font-weight: 600; color: #211a0b; background: #cfa953; }
   nav .sub { min-height: 36px; margin-left: 19px; padding: 0 8px; font-size: 13px; letter-spacing: -0.02em; border-radius: 8px; }
   header { display: flex; align-items: center; justify-content: flex-end; gap: 14px; padding: 20px 24px; }
-  header p { font-size: 14px; color: #f0b9a6; }
+  header p, .exit p { font-size: 14px; color: #f0b9a6; }
   header button { position: relative; z-index: 1; } /* judul Dashboard naik sampai ke baris ini, jangan sampai menutupi tombolnya */
   button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; font: inherit; font-size: 14px; font-weight: 500; white-space: nowrap; color: #d4cfc3; background: rgb(15 20 19 / 0.7); border: 1px solid #766b4c; border-radius: 8px; cursor: pointer; transition: background-color 0.15s, color 0.15s; }
   button:hover { color: #f6f0e5; background: rgb(216 174 82 / 0.14); }
   button:disabled { opacity: 0.6; cursor: default; }
+  .top, dialog { display: none; }
   a:focus-visible, button:focus-visible { outline: 2px solid #ebcd88; outline-offset: 2px; }
 
   .wide main { grid-row: 1 / -1; grid-column: 2; padding: 0; background: #0b1011; }
@@ -162,24 +203,29 @@
   .wide header button { min-height: 36px; padding: 0 12px; font-size: 13px; }
 
   @media (max-width: 900px) {
-    /* Logo dan Keluar di baris pertama, menu di baris kedua. */
-    .shell { grid-template-columns: auto 1fr; grid-template-rows: auto auto 1fr; background-image: linear-gradient(rgb(12 16 17 / 0.8), rgb(12 16 17 / 0.8)), url('./assets/latar-hp.webp'); }
-    aside { display: contents; }
-    .brand { width: auto; margin: 0; padding: 8px 16px; background: rgb(15 20 19 / 0.93); border-radius: 0; }
-    .brand img { width: 44px; }
-    header { flex-wrap: wrap; padding: 8px 16px; background: rgb(15 20 19 / 0.93); }
-    header p { flex: 1 1 100%; text-align: right; }
-    nav { grid-row: 2; grid-column: 1 / -1; display: flex; padding: 0 12px 10px; overflow-x: auto; scrollbar-width: none; background: rgb(15 20 19 / 0.93); border-bottom: 1px solid #3f3922; }
-    nav a { flex: none; min-height: 44px; }
-    nav .sub { min-height: 44px; margin-left: 0; font-size: 14px; }
-    nav a:focus-visible { outline-offset: -2px; }
-    main { grid-column: 1 / -1; min-width: 0; padding: 16px; }
-    .wide main { grid-row: 3; grid-column: 1 / -1; padding: 0; }
-    .wide header { justify-self: stretch; padding: 8px 16px; }
+    /* Satu baris di atas: tombol menu, logo, nama halaman. Menu dan Keluar ada di panel. */
+    .shell { grid-template-columns: minmax(0, 1fr); background-image: linear-gradient(rgb(12 16 17 / 0.8), rgb(12 16 17 / 0.8)), url('./assets/latar-hp.webp'); }
+    aside, header, .wide header { display: none; }
+    .top { grid-row: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; padding: 8px 16px; background: rgb(15 20 19 / 0.93); border-bottom: 1px solid #3f3922; }
+    .top button { justify-self: start; padding: 0 14px 0 12px; }
+    .top a { border-radius: 8px; }
+    .top img, .close img { display: block; width: 40px; height: auto; }
+    .top span { font-size: 13px; line-height: 1.3; text-align: right; color: #d4cfc3; }
+    main { grid-row: 2; min-width: 0; padding: 16px; }
+    .wide main { grid-row: 2; grid-column: 1; padding: 0; }
+
+    dialog[open] { display: block; }
+    dialog { width: min(300px, 86vw); max-width: none; height: 100vh; height: 100dvh; max-height: none; margin: 0; padding: 0; color: #f6f0e5; letter-spacing: -0.012em; background: #0f1413; border: 0; border-right: 1px solid #3f3922; animation: masuk 0.18s ease-out; }
+    dialog::backdrop { background: rgb(0 0 0 / 0.62); }
+    .panel { display: flex; flex-direction: column; min-height: 100%; padding: 8px 12px calc(16px + env(safe-area-inset-bottom)); }
+    .close { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; padding-left: 10px; }
+    nav a, nav .sub { min-height: 46px; font-size: 15px; }
+    nav .sub { margin-left: 32px; font-size: 14px; }
+    .exit { margin-top: auto; padding-top: 20px; }
+    .exit p { margin-bottom: 10px; }
+    .exit button { width: 100%; justify-content: center; }
+    :global(html:has(dialog[open])) { overflow: hidden; }
   }
-  @media (max-width: 480px) {
-    nav { gap: 2px; padding: 0 8px 10px; }
-    nav a { padding: 0 9px; font-size: 14px; }
-    nav svg { display: none; }
-  }
+  @keyframes masuk { from { transform: translateX(-100%); } }
+  @media (prefers-reduced-motion: reduce) { dialog { animation: none; } }
 </style>
