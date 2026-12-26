@@ -1,0 +1,75 @@
+
+.login {
+  --text: #f6f0e5;
+  --soft: #d4cfc3;
+  --mute: #aaa599;
+  --gold: #d8ae52;
+  --link: #ebcd88;
+  --line: #766b4c;
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(48px, 1fr) auto minmax(76px, 1fr);
+  justify-items: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 0 20px;
+  color: var(--text);
+  font-family: 'Mesvara Sans', system-ui, sans-serif;
+  letter-spacing: -0.012em;
+  background: #15171a url('./assets/latar.webp') center top / cover no-repeat;
+}
+
+/* Atap di foto naik ke kiri: tanggal harus selesai sebelum menyentuhnya. */
+.login-clock { position: absolute; top: 40px; left: 60px; }
+.login-clock time { display: block; font-size: 50px; line-height: 1.1; color: #f4e4bd; font-variant-numeric: tabular-nums; letter-spacing: -0.035em; }
+.login-clock span { display: block; margin-top: 6px; font-size: 13px; line-height: 1.3; letter-spacing: 0.05em; color: var(--soft); }
+
+.login-main { grid-row: 2; width: 100%; max-width: 374px; }
+.login-logo { display: block; width: 98px; height: auto; margin: 0 auto 26px; filter: drop-shadow(0 0 14px rgb(216 174 82 / 0.28)); }
+
+.login-panel { padding: 27px 30px 28px; background: rgb(15 20 19 / 0.93); border: 1px solid #3f3922; border-radius: 14px; }
+.login-panel h1 { max-width: 230px; margin: 0 auto; font-family: 'Mesvara Serif', Georgia, serif; font-size: 26px; font-weight: 400; line-height: 32px; letter-spacing: -0.02em; text-align: center; }
+.login-lead { margin: 10px 0 25px; font-size: 14px; line-height: 20px; text-align: center; color: #cfc9bd; }
+
+.login-panel > label { display: block; margin-bottom: 8px; font-size: 12px; font-weight: 600; line-height: 16px; color: #e7e1d5; }
+.login-panel input:not([type='checkbox']) { width: 100%; height: 48px; margin-bottom: 15px; padding: 0 15px; color: var(--text); background: #0c1110; border: 1px solid var(--line); border-radius: 8px; font-size: 15px; caret-color: var(--gold); }
+.login-panel input::placeholder { color: var(--mute); opacity: 1; }
+.login-panel input:not([type='checkbox']):hover { border-color: #a4925f; }
+.login-panel input:-webkit-autofill { -webkit-text-fill-color: var(--text); box-shadow: 0 0 0 60px #0c1110 inset; }
+.login-panel :is(input, button, a):focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+
+.login-password { position: relative; }
+.login-password input { padding-right: 72px !important; }
+.login-password button { position: absolute; top: 2px; right: 2px; height: 44px; padding: 0 12px; font-size: 10px; letter-spacing: 0.02em; color: var(--soft); border-radius: 6px; }
+.login-password button:hover { color: var(--link); }
+
+.login-options { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; font-size: 12px; line-height: 18px; }
+.login-options label { display: flex; align-items: center; gap: 7px; color: #e7e1d5; cursor: pointer; }
+.login-options input { appearance: none; width: 14px; height: 14px; margin: 0; border: 1px solid #a89c7c; border-radius: 3px; cursor: pointer; }
+.login-options input:checked { border-color: var(--gold); background: var(--gold) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3 7.2l2.7 2.7L11 4.4' fill='none' stroke='%23181204' stroke-width='2'/%3E%3C/svg%3E") center / contain; }
+.login-options button { color: var(--link); }
+.login-options button:hover, .login-help a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.login-submit { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; height: 48px; color: #211a0b; background: var(--gold); border-radius: 8px; font-size: 15px; font-weight: 600; transition: background-color 0.15s; }
+.login-submit:hover { background: #e7c26d; }
+.login-submit:disabled { cursor: progress; background: #a68d55; }
+.login-help { margin-top: 18px; font-size: 12px; line-height: 18px; text-align: center; color: var(--mute); }
+.login-help a { margin-left: 2px; color: var(--link); }
+
+.login-message { margin: -8px 0 16px; padding: 10px 12px; font-size: 13px; line-height: 1.45; color: #e9ddbd; background: #221e12; border: 1px solid #6b5a2b; border-radius: 8px; }
+.login-message.is-error { color: #ffd8c9; background: #2f1812; border-color: #9a4d33; }
+.login-hint { margin: -7px 0 12px; font-size: 12px; color: #f0b98f; }
+
+.login-footer { grid-row: 3; align-self: end; display: flex; align-items: center; gap: 14px; padding: 24px 0 26px; font-size: 13px; color: var(--text); text-shadow: 0 0 8px #000; }
+
+@media (max-width: 900px) {
+  .login { grid-template-rows: auto auto minmax(76px, 1fr); background-image: url('./assets/latar-hp.webp'); background-position: 22% bottom; }
+  .login-clock { position: static; grid-row: 1; padding: 24px 0 20px; text-align: center; }
+  .login-clock time { font-size: 34px; }
+  .login-logo { width: 84px; margin-bottom: 20px; }
+  .login-panel { padding: 24px 22px 22px; }
+  /* 16px mencegah Safari iPhone memperbesar layar saat isian disentuh. */
+  .login-panel input:not([type='checkbox']) { font-size: 16px; }
+}
+.login-spin { animation: login-spin 1s linear infinite; }
+@keyframes login-spin { to { transform: rotate(360deg); } }

@@ -1,0 +1,75 @@
+/* Gaya bersama untuk semua form tahap. */
+.vf {
+  .back { display: inline-block; padding: 4px 0; font-size: 14px; color: #ebcd88; }
+  h1 { margin: 6px 0 18px; font-family: 'Mesvara Serif', Georgia, serif; font-size: 28px; font-weight: 400; line-height: 1.2; overflow-wrap: anywhere; }
+  h2 { margin: 0; font-size: 18px; font-weight: 600; }
+  .panel { margin-top: 20px; padding: 24px; background: rgb(15 20 19 / 0.93); border: 1px solid #3f3922; border-radius: 12px; }
+  .hint { margin-top: 6px; font-size: 14px; color: #bdb8ab; }
+  .message { margin-top: 16px; padding: 12px 16px; font-size: 14px; color: #e9ddbd; background: #221e12; border: 1px solid #6b5a2b; border-radius: 8px; }
+
+  fieldset { min-width: 0; margin: 24px 0 0; padding: 20px 0 0; border: 0; border-top: 1px solid #2f2c1e; }
+  legend { float: left; width: 100%; margin-bottom: 14px; padding: 0; font-size: 15px; font-weight: 600; color: #ebcd88; }
+  legend + * { clear: both; }
+  .grid { display: grid; gap: 16px; }
+  .three { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+  .pair { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .four { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+  .two { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-top: 16px; }
+  .field { display: grid; align-content: start; gap: 7px; min-width: 0; }
+  .field span { font-size: 13px; font-weight: 600; color: #e7e1d5; }
+  .field em { font-weight: 400; font-style: normal; color: #aaa599; }
+  .field :is(input, select) { width: 100%; min-width: 0; height: 46px; padding: 0 13px; font: inherit; font-size: 15px; color: #f6f0e5; background-color: #0c1110; border: 1px solid #766b4c; border-radius: 8px; }
+  .field select { appearance: none; padding-right: 34px; text-overflow: ellipsis; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23ebcd88' stroke-width='1.6'%3E%3Cpath d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 13px center; }
+  .field :is(input, select):hover:enabled { border-color: #a4925f; }
+  /* Yang tidak bisa diubah: abu-abu, tanpa garis dan tanpa panah. */
+  .field :is(input, select):disabled { color: #9d9a91; background-color: #202423; background-image: none; border-color: transparent; opacity: 1; cursor: not-allowed; }
+  .field input:disabled::placeholder { color: #8d8a82; }
+  .field input::placeholder { color: #918d82; opacity: 1; }
+  .field [aria-invalid='true'] { border-color: #e08a68; }
+  .ok { color: #ebcd88; }
+  .wrong { color: #ffb499; }
+  small.wrong { font-size: 13px; line-height: 1.4; }
+  :is(input, select, textarea, button, a):focus-visible { outline: 2px solid #ebcd88; outline-offset: 2px; }
+
+  .same { display: flex; align-items: center; gap: 10px; width: fit-content; min-height: 32px; margin-bottom: 14px; font-size: 14px; cursor: pointer; }
+  .same input { width: 18px; height: 18px; margin: 0; accent-color: #d8ae52; }
+  .offer { margin-top: 14px; padding: 12px 14px; font-size: 14px; color: #e9ddbd; background: #221e12; border: 1px solid #6b5a2b; border-radius: 8px; }
+  .offer p { margin-bottom: 8px; }
+  .link { font-size: 14px; color: #ebcd88; text-decoration: underline; text-underline-offset: 3px; }
+  a.link { display: inline-block; margin-top: 12px; }
+
+  .actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 24px; padding-top: 20px; border-top: 1px solid #2f2c1e; }
+  .note { flex: 1 1 300px; font-size: 14px; line-height: 1.5; color: #bdb8ab; }
+  .actions .when { flex: 0 1 215px; }
+  .actions:has(.when) { align-items: end; }
+  .actions:has(.when) .note { flex-basis: 240px; }
+  .primary, .secondary { min-height: 46px; padding: 0 20px; font-size: 15px; font-weight: 600; border-radius: 8px; }
+  .primary { color: #211a0b; background: #d8ae52; }
+  .primary:hover:enabled { background: #e7c26d; }
+  .secondary { color: #ebcd88; border: 1px solid #766b4c; }
+  .secondary:hover:enabled { background: rgb(216 174 82 / 0.1); }
+  .primary:disabled { color: #99917c; background: #35301f; cursor: not-allowed; }
+  .secondary:disabled { color: #8f8a7d; border-color: #3a372a; cursor: not-allowed; }
+
+  .three.tight { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .field textarea { width: 100%; min-height: 88px; padding: 11px 13px; font: inherit; font-size: 15px; line-height: 1.5; color: #f6f0e5; background: #0c1110; border: 1px solid #766b4c; border-radius: 8px; resize: vertical; }
+  .field textarea:hover { border-color: #a4925f; }
+  .suffix { position: relative; }
+  .suffix::after { content: attr(data-suffix); position: absolute; top: 0; right: 14px; line-height: 46px; font-size: 15px; color: #aaa599; pointer-events: none; }
+  .suffix input { padding-right: 34px; }
+  .row { margin-bottom: 14px; padding: 16px; background: rgb(255 255 255 / 0.02); border: 1px solid #2f2c1e; border-radius: 10px; }
+  .row .link { min-height: 32px; }
+  legend em { font-weight: 400; font-style: normal; color: #aaa599; }
+  .small { min-height: 40px; padding: 0 14px; font-size: 14px; font-weight: 600; color: #ebcd88; border: 1px solid #766b4c; border-radius: 8px; }
+  .small:hover:enabled { background: rgb(216 174 82 / 0.1); }
+  .small:disabled { color: #8f8a7d; border-color: #3a372a; cursor: progress; }
+
+  @media (max-width: 900px) {
+    .panel { padding: 20px 16px; }
+    /* 16px mencegah Safari iPhone memperbesar layar saat isian disentuh. */
+    .field :is(input, select, textarea) { font-size: 16px; }
+    .actions button.primary { flex: 2 1 190px; }
+    .actions button.secondary { flex: 1 1 100px; }
+    .actions .when { flex: 1 1 100%; }
+  }
+}

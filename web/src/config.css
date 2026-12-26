@@ -1,0 +1,51 @@
+/* Gaya bersama untuk semua tab konfigurasi property dan halaman Karyawan. */
+.cfg {
+  :is(h1, h2, h3) { margin: 0; font-family: 'Mesvara Serif', Georgia, serif; font-weight: 400; line-height: 1.2; overflow-wrap: anywhere; }
+  /* Urutan ukuran: nama property, judul tab (21), judul isi (17), teks (14-15), keterangan (13). */
+  h2 { font-size: 21px; }
+  h3 { font-size: 17px; }
+  :is(a, button, input, select, textarea):focus-visible { outline: 2px solid #ebcd88; outline-offset: 2px; }
+
+  .back { display: inline-flex; align-items: center; gap: 10px; width: fit-content; min-height: 40px; font-size: 14px; font-weight: 500; }
+  .back:hover { color: #ebcd88; }
+  .notice { padding: 16px 18px; font-size: 14px; color: #d4cfc3; background: #11181a; border: 1px solid #3b4240; border-radius: 12px; }
+  .notice :is(a, button):not(.gold) { color: #ebcd88; text-decoration: underline; text-underline-offset: 3px; }
+  .two { display: flex; gap: 28px; align-items: flex-start; }
+  .left { flex: 1 1 0; min-width: 0; }
+  .right { flex: 0 0 300px; min-width: 0; padding-left: 28px; border-left: 1px solid #2b3231; }
+  .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; margin-bottom: 14px; }
+  .soft { font-size: 13px; color: #b5b0a4; }
+  .pad { padding: 4px 0 8px; }
+  .warn { color: #ffb499; }
+  .good { color: #a9cba8; }
+  .edge, .gold { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 14px; font-size: 14px; font-weight: 600; border-radius: 8px; }
+  .edge { white-space: nowrap; color: #f3e3bb; background: rgb(11 16 17 / 0.72); border: 1px solid #8b7a4e; }
+  .edge:hover { background: #2c2614; }
+  .gold { color: #211a0b; background: #cfa953; }
+  .gold:hover { background: #e0bd6a; }
+  .gold.wide { width: 100%; min-height: 44px; margin-top: 16px; padding: 8px 16px; font-size: 14px; text-align: center; overflow-wrap: anywhere; }
+  :is(.edge, .gold):disabled { opacity: 0.55; cursor: not-allowed; }
+  .line { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 42px; padding: 6px 0; font-size: 14px; border-bottom: 1px solid #2b3231; overflow-wrap: anywhere; }
+  .line b { font-weight: 600; }
+  .line > :last-child { text-align: right; }
+  /* Satu baris daftar dengan tombol di kanan: rekening dan listing. */
+  .item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; padding: 12px 0; font-size: 15px; border-bottom: 1px solid #2b3231; overflow-wrap: anywhere; }
+  .item .what { flex: 1 1 200px; min-width: 0; }
+  .item .what p { margin-top: 3px; }
+  .item b { font-weight: 600; }
+  .item .do { display: flex; flex-wrap: wrap; gap: 8px; }
+  .tag { display: inline-block; margin-left: 10px; padding: 1px 10px; font-size: 12px; font-weight: 600; color: #f3e3bb; background: #2c2614; border: 1px solid #8b7a4e; border-radius: 99px; }
+  .tag.plain { color: #c5c0b4; background: none; border-color: #4a5150; }
+  .box { margin-bottom: 24px; padding: 20px; background: #11181a; border: 1px solid #6b5a2b; border-radius: 12px; }
+  .box .actions { margin-top: 20px; padding-top: 0; border-top: 0; }
+  .box .actions .note { flex: 1 1 0; min-width: 0; }
+  .box .actions .note:has(p) { flex: 1 1 260px; }
+  .box .grid + .grid, .box .field + .grid, .box .grid + .field, .box .wrong + .grid { margin-top: 16px; }
+
+  @media (max-width: 1100px) {
+    .two { flex-direction: column; gap: 28px; align-items: stretch; }
+    .left { flex: none; }
+    .right { flex: none; padding: 24px 0 0; border: 0; border-top: 1px solid #2b3231; }
+  }
+  @media (max-width: 900px) { .box { padding: 16px 14px; } }
+}

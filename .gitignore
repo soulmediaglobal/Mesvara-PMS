@@ -1,0 +1,6 @@
+node_modules/
+/_cadangan/
+/data/
+/mesvara-pms
+.DS_Store
+.env

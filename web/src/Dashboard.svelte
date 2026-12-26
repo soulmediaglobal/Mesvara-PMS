@@ -1,0 +1,180 @@
+<script>
+  import logo from './assets/logo-mesvara.webp';
+  import Pendaftaran from './Pendaftaran.svelte';
+  import Karyawan from './Karyawan.svelte';
+  import ManagementProperty from './ManagementProperty.svelte';
+  import Pengguna from './Pengguna.svelte';
+  import { page, canLeave } from './shared.js';
+
+  let { user, onNavigate, onLogout } = $props();
+
+  // managers: hanya tampil untuk Super Admin dan Admin. Server juga menolak yang lain.
+  const ALL = [
+    { path: '/pendaftaran-property', label: 'Pendaftaran Property', icon: 'M3 10.5 12 4l9 6.5M5.5 9v11h13V9M12 11.5v5M9.5 14h5' },
+    { path: '/management-property', label: 'Management Property', icon: 'M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M7 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0' },
+    { path: '/karyawan', label: 'Karyawan', icon: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18.5 14.5a6.5 6.5 0 0 1 3 5.5', children: [{ path: '/karyawan/rekrutmen', label: 'Rekrutmen' }, { path: '/karyawan/posisi', label: 'Setting Posisi Karyawan' }] },
+    { path: '/manajemen-pengguna', label: 'Manajemen Pengguna', managers: true, icon: 'M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M3.5 20a6.5 6.5 0 0 1 9-6M18 13.5l3.5 1.3v2.4c0 2-1.4 3.4-3.5 4.3-2.1-.9-3.5-2.3-3.5-4.3v-2.4Z', children: [{ path: '/manajemen-pengguna/hak-akses', label: 'Hak Akses' }] },
+  ];
+  let MENU = $derived(ALL.filter((m) => !m.managers || ['super_admin', 'Admin'].includes(user.role)));
+
+  // Alamat lama pendaftaran dialihkan, supaya link yang sudah tersimpan tetap jalan.
+  function current() {
+    const now = location.pathname.replace(/^\/pendaftaran-villa(?=\/|$)/, '/pendaftaran-property');
+    if (now !== location.pathname) history.replaceState(null, '', now);
+    return now;
+  }
+  let path = $state(current());
+  let active = $derived(MENU.find((m) => path === m.path || path.startsWith(m.path + '/')));
+
+  let child = $derived(active?.children?.find((c) => path === c.path || path.startsWith(c.path + '/')));
+
+  // Halaman konfigurasi property memakai banner selebar halaman.
+  let wide = $derived(path.startsWith('/management-property/'));
+
+  function open(event, to) {
+    // Buka di tab baru tetap berjalan seperti biasa.
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+    event.preventDefault();
+    go(to);
+  }
+
+  function go(to, replace = false) {
+    if (!canLeave()) return;
+    if (replace) history.replaceState(null, '', to);
+    else if (to !== path) history.pushState(null, '', to);
+    path = to;
+    scrollTo(0, 0);
+    onNavigate();
+  }
+
+  // Mengganti alamat tanpa pindah halaman, misalnya dari nomor ke nama property.
+  function tidy(to) {
+    history.replaceState(null, '', to);
+    path = to;
+  }
+
+  // Tombol Back di browser. Kalau batal pergi, alamatnya dikembalikan.
+  function onBack() {
+    if (canLeave()) path = current();
+    else history.pushState(null, '', path);
+  }
+
+  let leaving = $state(false);
+  let failed = $state(false);
+
+  async function logout() {
+    if (!canLeave()) return;
+    leaving = true;
+    failed = false;
+    try {
+      const res = await fetch('/api/logout', { method: 'POST' });
+      if (!res.ok) throw new Error();
+      onLogout();
+    } catch {
+      failed = true;
+      leaving = false;
+    }
+  }
+</script>
+
+<svelte:head><title>{child?.label ?? active?.label ?? 'Dashboard'} · Mesvara</title></svelte:head>
+<svelte:window onpopstate={onBack} onbeforeunload={(e) => { if (page.unsaved) e.preventDefault(); }} />
+
+<div class={['shell', wide && 'wide']}>
+  <aside>
+    <a class="brand" href="/" onclick={(e) => open(e, '/')}>
+      <img src={logo} alt="Mesvara, ke dashboard" width="98" height="110" />
+    </a>
+    <nav aria-label="Menu utama">
+      {#each MENU as item (item.path)}
+        <a href={item.path} aria-current={item === active && !child ? 'page' : undefined} onclick={(e) => open(e, item.path)}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d={item.icon} />
+          </svg>
+          {item.label}
+        </a>
+        {#each item.children ?? [] as sub (sub.path)}
+          <a class="sub" href={sub.path} aria-current={sub === child ? 'page' : undefined} onclick={(e) => open(e, sub.path)}>{sub.label}</a>
+        {/each}
+      {/each}
+    </nav>
+  </aside>
+
+  <header>
+    {#if failed}<p role="alert">Belum bisa keluar. Coba lagi.</p>{/if}
+    <button type="button" onclick={logout} disabled={leaving}>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9" />
+      </svg>
+      Keluar
+    </button>
+  </header>
+
+  <main aria-label={child?.label ?? active?.label ?? 'Dashboard'}>
+    {#if active?.path === '/pendaftaran-property'}
+      <Pendaftaran {path} {open} {go} />
+    {:else if active?.path === '/management-property'}
+      <ManagementProperty {path} {open} {go} {tidy} />
+    {:else if active?.path === '/karyawan'}
+      <Karyawan {path} {open} {go} />
+    {:else if active?.path === '/manajemen-pengguna'}
+      <Pengguna {path} {user} {open} />
+    {/if}
+  </main>
+</div>
+
+<style>
+  .shell {
+    display: grid;
+    grid-template-columns: 232px minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    min-height: 100vh;
+    min-height: 100dvh;
+    color: #f6f0e5;
+    letter-spacing: -0.012em;
+    background: linear-gradient(rgb(12 16 17 / 0.8), rgb(12 16 17 / 0.8)), #15171a url('./assets/latar.webp') center / cover no-repeat;
+  }
+  aside { grid-row: 1 / -1; padding: 22px 12px; background: rgb(15 20 19 / 0.93); border-right: 1px solid #3f3922; }
+  .brand { display: block; width: fit-content; margin: 0 auto 24px; border-radius: 8px; }
+  .brand img { width: 68px; height: auto; filter: drop-shadow(0 0 14px rgb(216 174 82 / 0.28)); }
+  main { min-width: 0; padding: 8px 24px 32px; }
+  nav { display: grid; gap: 6px; }
+  nav a { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 10px; white-space: nowrap; font-size: 14px; font-weight: 500; color: #d4cfc3; border: 1px solid transparent; border-radius: 8px; transition: background-color 0.15s, color 0.15s; }
+  nav a:hover { color: #f6f0e5; background: rgb(216 174 82 / 0.08); }
+  nav a[aria-current] { font-weight: 600; color: #211a0b; background: #cfa953; }
+  nav .sub { min-height: 36px; margin-left: 19px; padding: 0 8px; font-size: 13px; letter-spacing: -0.02em; border-radius: 8px; }
+  header { display: flex; align-items: center; justify-content: flex-end; gap: 14px; padding: 20px 24px; }
+  header p { font-size: 14px; color: #f0b9a6; }
+  button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; font: inherit; font-size: 14px; font-weight: 500; white-space: nowrap; color: #d4cfc3; background: rgb(15 20 19 / 0.7); border: 1px solid #766b4c; border-radius: 8px; cursor: pointer; transition: background-color 0.15s, color 0.15s; }
+  button:hover { color: #f6f0e5; background: rgb(216 174 82 / 0.14); }
+  button:disabled { opacity: 0.6; cursor: default; }
+  a:focus-visible, button:focus-visible { outline: 2px solid #ebcd88; outline-offset: 2px; }
+
+  .wide main { grid-row: 1 / -1; grid-column: 2; padding: 0; background: #0b1011; }
+  .wide header { grid-row: 1; grid-column: 2; z-index: 1; justify-self: end; align-self: start; padding: 10px 28px; }
+  .wide header button { min-height: 36px; padding: 0 12px; font-size: 13px; }
+
+  @media (max-width: 900px) {
+    /* Logo dan Keluar di baris pertama, menu di baris kedua. */
+    .shell { grid-template-columns: auto 1fr; grid-template-rows: auto auto 1fr; background-image: linear-gradient(rgb(12 16 17 / 0.8), rgb(12 16 17 / 0.8)), url('./assets/latar-hp.webp'); }
+    aside { display: contents; }
+    .brand { width: auto; margin: 0; padding: 8px 16px; background: rgb(15 20 19 / 0.93); border-radius: 0; }
+    .brand img { width: 44px; }
+    header { flex-wrap: wrap; padding: 8px 16px; background: rgb(15 20 19 / 0.93); }
+    header p { flex: 1 1 100%; text-align: right; }
+    nav { grid-row: 2; grid-column: 1 / -1; display: flex; padding: 0 12px 10px; overflow-x: auto; scrollbar-width: none; background: rgb(15 20 19 / 0.93); border-bottom: 1px solid #3f3922; }
+    nav a { flex: none; min-height: 44px; }
+    nav .sub { min-height: 44px; margin-left: 0; font-size: 14px; }
+    nav a:focus-visible { outline-offset: -2px; }
+    main { grid-column: 1 / -1; min-width: 0; padding: 16px; }
+    .wide main { grid-row: 3; grid-column: 1 / -1; padding: 0; }
+    .wide header { justify-self: stretch; padding: 8px 16px; }
+  }
+  @media (max-width: 480px) {
+    nav { gap: 2px; padding: 0 8px 10px; }
+    nav a { padding: 0 9px; font-size: 14px; }
+    nav svg { display: none; }
+  }
+</style>
