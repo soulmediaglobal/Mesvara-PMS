@@ -69,7 +69,8 @@
     .dock a { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 60px; font-size: 12px; font-weight: 500; color: #c5c0b4; border-top: 2px solid transparent; }
     .dock a[aria-current] { font-weight: 600; color: #ebcd88; border-color: #ebcd88; }
     .dock a:focus-visible { outline-offset: -3px; }
-    /* Saat mengetik, bar disembunyikan supaya tidak menutupi isian di atas keyboard. */
-    .cfg:has(.content :global(:is(textarea, input:not([type='checkbox'], [type='radio'], [type='file'])):focus)) .dock { display: none; }
+    /* Selama di dalam form, bar disembunyikan supaya tidak menutupi isian di atas keyboard. Tombol di form ikut dihitung,
+       karena kalau bar muncul saat tombolnya disentuh, sentuhannya jatuh ke bar dan form tidak terkirim. */
+    .cfg:has(.content :global(:is(form:focus-within, :is(textarea, input:not([type='checkbox'], [type='radio'], [type='file'])):focus))) .dock { display: none; }
   }
 </style>
