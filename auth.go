@@ -154,9 +154,19 @@ func (a *Auth) UserByToken(ctx context.Context, token string) (User, error) {
 }
 
 // Logout menghapus satu sesi. Sesi di perangkat lain tidak tersentuh.
-func (a *Auth) Logout(ctx context.Context, token string) error {
-	_, err := a.db.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = $1`, tokenHash(token))
-	return err
+func (a *Auth) Logout(ctx context.Context, token string, c client) error {
+	return inTx(ctx, a.db, func(tx *sql.Tx) error {
+		var userID int64
+		var live bool
+		err := tx.QueryRowContext(ctx, `DELETE FROM sessions WHERE token_hash = $1 RETURNING user_id, expires_at > now()`, tokenHash(token)).Scan(&userID, &live)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && !live) { // sesinya sudah berakhir lebih dulu
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		return logAccess(ctx, tx, tagLogout, "Keluar", false, &userID, c)
+	})
 }
 
 // SetPassword mengganti password, memutus semua sesi, dan membuka kunci akun.
@@ -204,7 +214,19 @@ func (a *Auth) Cleanup(ctx context.Context) error {
 func writeLog(ctx context.Context, tx *sql.Tx, event string, userID *int64, c client) error {
 	_, err := tx.ExecContext(ctx, `INSERT INTO auth_log (event, user_id, ip, user_agent) VALUES ($1, $2, $3, $4)`,
 		event, userID, c.ip, c.userAgent)
-	return err
+	if err != nil {
+		return err
+	}
+	if event == "password_diatur" {
+		_, err := tx.ExecContext(ctx, `INSERT INTO audit_log (tag, important, user_id, username, menu, place, subject)
+			SELECT $1, TRUE, id, username, 'Terminal', 'Terminal', 'Password diatur lewat Terminal · ' || username FROM users WHERE id = $2`, tagEdit, userID)
+		return err
+	}
+	subject := map[string]string{"login_berhasil": "Berhasil masuk", "login_gagal": "Password salah", "login_ditahan": "Ditahan, akun sedang terkunci"}[event]
+	if userID == nil {
+		subject = "Akun tidak dikenal"
+	}
+	return logAccess(ctx, tx, tagLogin, subject, event != "login_berhasil", userID, c)
 }
 
 func tokenHash(token string) []byte {

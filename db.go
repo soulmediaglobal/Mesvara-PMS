@@ -93,14 +93,26 @@ func migrate(ctx context.Context, db *sql.DB) error {
 	})
 }
 
+// inTx menjalankan satu penyimpanan. Kalau berasal dari permintaan pengguna, perubahannya ikut dicatat ke Log Aktivitas.
 func inTx(ctx context.Context, db *sql.DB, fn func(*sql.Tx) error) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	a, _ := ctx.Value(auditKey{}).(*audit)
+	if a != nil {
+		if _, err := tx.ExecContext(ctx, `SELECT set_config('app.audit', 'on', TRUE)`); err != nil {
+			return err
+		}
+	}
 	if err := fn(tx); err != nil {
 		return err
+	}
+	if a != nil {
+		if err := auditTx(ctx, tx, a); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }

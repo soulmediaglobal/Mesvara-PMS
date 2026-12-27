@@ -130,7 +130,7 @@ func run() error {
 	}
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           (&server{auth: auth, secureCookie: env("COOKIE_SECURE", strconv.FormatBool(online)) == "true", files: files, secret: secret}).handler(),
+		Handler:           (&server{auth: auth, secureCookie: env("COOKIE_SECURE", strconv.FormatBool(online)) == "true", files: files, secret: secret, behindProxy: online}).handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       2 * time.Minute, // cukup untuk PDF 20 MB lewat internet yang lambat
 		IdleTimeout:       2 * time.Minute,

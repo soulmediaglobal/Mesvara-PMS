@@ -28,7 +28,7 @@ func (s *server) staff(next func(http.ResponseWriter, *http.Request, User)) http
 		case user.MustChange:
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "ganti password awal dulu"})
 		default:
-			next(w, r, user)
+			next(w, s.audited(r, user), user)
 		}
 	}
 }

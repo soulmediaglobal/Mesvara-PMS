@@ -1,0 +1,239 @@
+<!-- Menu Log Aktivitas, hanya untuk r00t. Ringkasan di atas, lalu semua aktivitas dengan isi sebelum dan sesudahnya. -->
+<script>
+  import './config.css';
+  import { api, problem, thousands } from './shared.js';
+
+  const CLEAR = { tag: '', user: '', menu: '', tanda: '', dari: '', sampai: '', cari: '' };
+  let filter = $state({ ...CLEAR });
+  let pageNow = $state(1);
+  let data = $state.raw(null); // { entries, total, page, pages, summary, users, menus, tags }
+  let error = $state('');
+  let loading = $state(false);
+  let opened = $state(null);
+  let turn = 0; // jawaban yang datang terlambat diabaikan
+
+  async function load(to = 1) {
+    const mine = ++turn;
+    loading = true;
+    error = '';
+    const query = new URLSearchParams(Object.entries({ ...filter, halaman: to }).filter(([, v]) => v));
+    const res = await api('GET', `/api/log-aktivitas?${query}`);
+    if (mine !== turn) return;
+    loading = false;
+    if (res.status !== 200) {
+      error = res.status === 403 ? 'Halaman ini hanya untuk r00t.' : problem(res.status);
+      return;
+    }
+    data = res.data;
+    pageNow = data.page;
+    opened = null;
+  }
+  load();
+
+  let typing;
+  function search() {
+    clearTimeout(typing);
+    typing = setTimeout(load, 350);
+  }
+  function pick(tag) {
+    filter.tag = tag;
+    load();
+  }
+  function reset() {
+    filter = { ...CLEAR };
+    load();
+  }
+  let list = $state();
+  async function turnTo(to) {
+    await load(to);
+    list?.scrollIntoView({ block: 'start' });
+  }
+
+  const time = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+  const date = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', year: 'numeric' });
+
+  // Urutannya penting: Edge dan Chrome sama-sama menyebut Safari.
+  function deviceOf(ua) {
+    if (!ua) return '';
+    const os = /iPad/.test(ua) ? 'iPad' : /iPhone|iPod/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : '';
+    const browser = /Edg(A|iOS)?\//.test(ua) ? 'Edge' : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /FxiOS|Firefox/.test(ua) ? 'Firefox' : /CriOS|Chrome/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : '';
+    return [browser, os].filter(Boolean).join(', ') || 'Tidak dikenal';
+  }
+
+  /** Satu baris inti: perubahan pertama, lalu jumlah sisanya. */
+  function gist(e) {
+    if (e.tag !== 'Edit Data') return '';
+    // Yang ditambah atau dihapus cukup disebut namanya, yang diubah ditulis isi sebelum dan sesudahnya.
+    const all = e.changes.flatMap((c) => (c.action === 'ubah' ? c.fields.map((f) => ({ item: c.item, text: `${f.label}: ${f.from || 'kosong'} → ${f.to || 'kosong'}` })) : [{ item: '', text: `${c.item} ${c.action === 'hapus' ? 'dihapus' : 'ditambah'}` }]));
+    const first = all.find((f) => f.item === e.subject) ?? all[0];
+    if (!first) return '';
+    const text = first.item && first.item !== e.subject ? `${first.item}, ${first.text}` : first.text;
+    return `${text.length > 110 ? `${text.slice(0, 110)}…` : text}${all.length > 1 ? `, dan ${all.length - 1} lainnya` : ''}`;
+  }
+  const ACTION = { tambah: 'Ditambah', ubah: 'Diubah', hapus: 'Dihapus' };
+  const KIND = { Login: 'is-in', Logout: 'is-out', 'Add Data': 'is-add', 'Edit Data': 'is-edit', 'Remove Data': 'is-remove', 'View Password': 'is-view' };
+
+  let filtered = $derived(Object.values(filter).some(Boolean));
+  let cards = $derived(data && [
+    ['Login hari ini', data.summary.today, 'Sejak 00.00 WIB'],
+    ['Login 7 hari', data.summary.week, 'Termasuk hari ini'],
+    ['Dari desktop', data.summary.desktop, '7 hari terakhir'],
+    ['Dari HP', data.summary.mobile, '7 hari terakhir'],
+    ['Login gagal', data.summary.failed, '7 hari terakhir', data.summary.failed > 0],
+    ['Perubahan data', data.summary.changes, '7 hari terakhir'],
+  ]);
+</script>
+
+<div class="cfg">
+  <div class="top"><h1>Log Aktivitas</h1><button type="button" class="edge" disabled={loading} onclick={() => load(pageNow)}>{loading ? 'Memuat' : 'Muat ulang'}</button></div>
+
+  {#if error}<p class="notice error" role="alert">{error} <button type="button" onclick={() => load(pageNow)}>Coba lagi</button></p>{/if}
+  {#if data}
+    <dl class="cards">
+      {#each cards as [label, value, note, bad] (label)}
+        <div><dt>{label}</dt><dd class={bad ? 'bad' : ''}>{thousands.format(value)}</dd><dd class="soft">{note}</dd></div>
+      {/each}
+    </dl>
+
+    <div class="pick" role="group" aria-label="Aktivitas">
+      {#each ['', ...data.tags] as tag (tag)}<button type="button" class={filter.tag === tag ? 'on' : ''} aria-pressed={filter.tag === tag} onclick={() => pick(tag)}>{tag || 'Semua'}</button>{/each}
+    </div>
+    <div class="tools">
+      <label class="wide"><span>Cari</span><input type="search" bind:value={filter.cari} oninput={search} maxlength="100" placeholder="Nama, nominal, property, atau IP" autocomplete="off" /></label>
+      <label><span>User</span><select bind:value={filter.user} onchange={() => load()}><option value="">Semua user</option>{#each data.users as u (u)}<option value={u}>{u}</option>{/each}</select></label>
+      <label><span>Menu</span><select bind:value={filter.menu} onchange={() => load()}><option value="">Semua menu</option>{#each data.menus as m (m)}<option value={m}>{m}</option>{/each}</select></label>
+      <label><span>Tanda</span><select bind:value={filter.tanda} onchange={() => load()}><option value="">Semua</option><option value="penting">Penting</option><option value="gagal">Login gagal</option></select></label>
+      <label><span>Dari tanggal</span><input type="date" bind:value={filter.dari} max={filter.sampai || undefined} onchange={() => load()} /></label>
+      <label><span>Sampai tanggal</span><input type="date" bind:value={filter.sampai} min={filter.dari || undefined} onchange={() => load()} /></label>
+    </div>
+    <p class="count" bind:this={list} role="status">{thousands.format(data.total)} aktivitas{#if filtered}&nbsp;yang cocok. <button type="button" onclick={reset}>Hapus filter</button>{/if}</p>
+
+    {#if data.entries.length}
+      <ol class={['log', loading && 'busy']}>
+        {#each data.entries as e (e.id)}
+          {@const open = opened === e.id}
+          <li class={e.failed ? 'failed' : ''}>
+            <button type="button" class="row" aria-expanded={open} onclick={() => (opened = open ? null : e.id)}>
+              <span class="when"><b>{date.format(new Date(e.at))}</b><small>{time.format(new Date(e.at))} WIB</small></span>
+              <span class="who">{e.username || 'Tidak dikenal'}</span>
+              <span class="tags"><i class="chip {KIND[e.tag]}">{e.tag}</i>{#if e.failed}<i class="chip bad">Gagal</i>{/if}{#if e.important}<i class="chip key">Penting</i>{/if}</span>
+              <span class="what"><b>{e.subject}</b>{#if gist(e)}<span class="gist">{gist(e)}</span>{/if}<small>{e.place}</small></span>
+              <span class="from">{deviceOf(e.userAgent) || '-'}<small>{e.ip || '-'}</small></span>
+              <span class="more">{open ? 'Tutup' : 'Rincian'}</span>
+            </button>
+            {#if open}
+              <div class="detail">
+                {#each e.changes as c, i (i)}
+                  <section>
+                    <h3>{c.item} <em class={c.action}>{ACTION[c.action]}</em></h3>
+                    {#if c.fields.length}
+                      <dl>
+                        {#each c.fields as f, j (j)}
+                          <div><dt>{f.label}</dt><dd>{#if c.action === 'ubah'}<s>{f.from || 'Kosong'}</s><span class="arrow" aria-label="menjadi">→</span><strong>{f.to || 'Kosong'}</strong>{:else}{f.to || f.from}{/if}</dd></div>
+                        {/each}
+                      </dl>
+                    {/if}
+                  </section>
+                {:else}<p class="soft">{e.tag === 'Login' || e.tag === 'Logout' || e.tag === 'View Password' ? 'Tidak ada data yang diubah.' : 'Dicatat sebelum menu ini ada, jadi isi perubahannya tidak tersimpan.'}</p>{/each}
+                {#if e.userAgent}<p class="soft agent">Perangkat lengkap: {e.userAgent}</p>{/if}
+              </div>
+            {/if}
+          </li>
+        {/each}
+      </ol>
+      {#if data.pages > 1}
+        <div class="pages">
+          <button type="button" class="edge" disabled={loading || pageNow <= 1} onclick={() => turnTo(pageNow - 1)}>Lebih baru</button>
+          <span>Halaman {thousands.format(pageNow)} dari {thousands.format(data.pages)}</span>
+          <button type="button" class="edge" disabled={loading || pageNow >= data.pages} onclick={() => turnTo(pageNow + 1)}>Lebih lama</button>
+        </div>
+      {/if}
+    {:else}<p class="notice">Tidak ada aktivitas yang cocok.</p>{/if}
+    <p class="soft foot">Log tidak bisa diubah atau dihapus dari aplikasi. Isi password tidak pernah disimpan di sini. Sesi yang habis sendiri tidak tercatat sebagai Logout.</p>
+  {/if}
+</div>
+
+<style>
+  h1 { font-size: 28px; }
+  .error { margin-bottom: 16px; }
+  .cards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin: 0 0 18px; }
+  .cards div { padding: 14px 16px; background: rgb(15 20 19 / 0.93); border: 1px solid #3f3922; border-radius: 12px; }
+  .cards dt { font-size: 13px; font-weight: 600; color: #e7e1d5; }
+  .cards dd { margin: 0; font-size: 13px; }
+  .cards dt + dd { margin: 4px 0 2px; font-size: 26px; font-weight: 600; line-height: 1.2; color: #ebcd88; font-variant-numeric: tabular-nums; }
+  .cards dt + .bad { color: #f0a08c; }
+
+  /* Sama dengan .pick di InsightTab.svelte. */
+  .pick { display: flex; width: fit-content; max-width: 100%; margin-bottom: 14px; padding: 3px; overflow-x: auto; scrollbar-width: none; background: #11181a; border: 1px solid #3b4240; border-radius: 10px; }
+  .pick button { flex: none; min-height: 36px; padding: 0 15px; font-size: 14px; font-weight: 600; color: #c5c0b4; border-radius: 7px; }
+  .pick button:hover { color: #f6f0e5; }
+  .pick button:focus-visible { outline-offset: -2px; }
+  .pick .on, .pick .on:hover { color: #211a0b; background: #cfa953; }
+
+  .tools { display: grid; grid-template-columns: minmax(0, 1.7fr) repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .tools label { display: grid; gap: 7px; font-size: 13px; font-weight: 600; color: #e7e1d5; }
+  .tools :is(input, select) { width: 100%; min-width: 0; height: 42px; padding: 0 11px; font: inherit; font-size: 14px; font-weight: 400; color: #f6f0e5; background-color: #0c1110; border: 1px solid #766b4c; border-radius: 8px; appearance: none; }
+  .tools input::placeholder { color: #918d82; opacity: 1; }
+  .tools select { padding-right: 30px; text-overflow: ellipsis; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23ebcd88' stroke-width='1.6'%3E%3Cpath d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 11px center; }
+  .count { margin-bottom: 10px; font-size: 14px; color: #d4cfc3; scroll-margin-top: 80px; }
+  .count button { color: #ebcd88; text-decoration: underline; text-underline-offset: 3px; }
+
+  .log { margin: 0; padding: 0; list-style: none; overflow: hidden; background: rgb(15 20 19 / 0.93); border: 1px solid #3f3922; border-radius: 12px; }
+  .busy { opacity: 0.6; }
+  li + li { border-top: 1px solid #2f2c1e; }
+  .failed { box-shadow: inset 3px 0 #cf6549; }
+  .row { display: grid; grid-template-columns: 112px minmax(0, 0.7fr) 124px minmax(0, 3fr) minmax(0, 1fr) 58px; gap: 6px 14px; align-items: start; width: 100%; padding: 13px 18px; font-size: 14px; text-align: left; color: #d4cfc3; overflow-wrap: anywhere; }
+  .row:hover { background: rgb(216 174 82 / 0.07); }
+  .row:focus-visible { outline: 2px solid #ebcd88; outline-offset: -2px; }
+  .row b { font-weight: 600; color: #f6f0e5; }
+  .when b { font-weight: 400; }
+  .who { font-weight: 600; color: #f6f0e5; }
+  small { display: block; margin-top: 3px; font-size: 13px; color: #aaa599; }
+  .gist { display: block; margin-top: 3px; }
+  .more { font-size: 13px; font-weight: 600; color: #ebcd88; text-align: right; }
+  .tags { display: flex; flex-wrap: wrap; gap: 5px; }
+  .chip { padding: 2px 8px; font-size: 12px; font-weight: 600; font-style: normal; white-space: nowrap; border: 1px solid; border-radius: 6px; }
+  .is-in { color: #8cc3ea; }
+  .is-out { color: #b5b0a4; }
+  .is-add { color: #93c79a; }
+  .is-edit { color: #ebcd88; }
+  .is-remove, .chip.bad { color: #f0a08c; }
+  .is-view { color: #bcaef0; }
+  .key { color: #211a0b; background: #cfa953; border-color: #cfa953; }
+
+  .detail { display: grid; gap: 16px; padding: 4px 18px 18px 144px; font-size: 14px; }
+  .detail h3 { margin: 0 0 6px; font-family: inherit; font-size: 14px; font-weight: 600; color: #f6f0e5; }
+  .detail em { margin-left: 6px; font-size: 13px; font-style: normal; font-weight: 400; color: #ebcd88; }
+  .detail .tambah { color: #93c79a; }
+  .detail .hapus { color: #f0a08c; }
+  .detail dl { margin: 0; }
+  .detail dl div { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 4px 16px; padding: 6px 0; border-top: 1px solid #2f2c1e; }
+  .detail dt { color: #aaa599; }
+  .detail dd { margin: 0; color: #e7e1d5; white-space: pre-line; overflow-wrap: anywhere; }
+  .detail s { color: #aaa599; text-decoration: none; }
+  .detail strong { font-weight: 600; color: #f6f0e5; }
+  .arrow { margin: 0 8px; color: #ebcd88; }
+  .agent { font-size: 13px; overflow-wrap: anywhere; }
+  .pages { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 16px; font-size: 14px; color: #d4cfc3; }
+  .foot { margin-top: 18px; font-size: 13px; }
+
+  @media (max-width: 1000px) {
+    .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .wide { grid-column: 1 / -1; }
+    .tools :is(input, select) { font-size: 16px; }
+    .row { grid-template-columns: minmax(0, 1fr) auto; padding: 14px 16px; }
+    .tags { order: -2; }
+    .more { order: -1; }
+    .what, .from { grid-column: 1 / -1; }
+    .who { text-align: right; }
+    .from small { display: inline; margin-left: 8px; }
+    .detail { padding: 10px 16px 16px; }
+  }
+  @media (max-width: 600px) {
+    .cards { gap: 8px; }
+    .cards div { padding: 11px 12px; }
+    .cards dt + dd { font-size: 22px; }
+    .detail dl div { grid-template-columns: minmax(0, 1fr); gap: 1px; }
+  }
+</style>

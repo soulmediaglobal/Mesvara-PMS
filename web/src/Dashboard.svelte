@@ -4,6 +4,7 @@
   import Pendaftaran from './Pendaftaran.svelte';
   import Karyawan from './Karyawan.svelte';
   import Konfigurasi from './Konfigurasi.svelte';
+  import LogAktivitas from './LogAktivitas.svelte';
   import ManagementProperty from './ManagementProperty.svelte';
   import Overview from './Overview.svelte';
   import Pengguna from './Pengguna.svelte';
@@ -11,7 +12,7 @@
 
   let { user, onNavigate, onLogout } = $props();
 
-  // managers: hanya tampil untuk Super Admin dan Admin. Server juga menolak yang lain.
+  // managers: hanya tampil untuk Super Admin dan Admin. root: hanya r00t. Server juga menolak yang lain.
   const ALL = [
     { path: '/', label: 'Dashboard', icon: 'M4 4h7v9H4ZM13 4h7v5h-7ZM13 11h7v9h-7ZM4 15h7v5H4Z' },
     { path: '/pendaftaran-property', label: 'Pendaftaran Property', icon: 'M3 10.5 12 4l9 6.5M5.5 9v11h13V9M12 11.5v5M9.5 14h5' },
@@ -19,8 +20,9 @@
     { path: '/karyawan', label: 'Karyawan', icon: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18.5 14.5a6.5 6.5 0 0 1 3 5.5', children: [{ path: '/karyawan/rekrutmen', label: 'Rekrutmen' }, { path: '/karyawan/posisi', label: 'Setting Posisi Karyawan' }] },
     { path: '/manajemen-pengguna', label: 'Manajemen Pengguna', managers: true, icon: 'M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M3.5 20a6.5 6.5 0 0 1 9-6M18 13.5l3.5 1.3v2.4c0 2-1.4 3.4-3.5 4.3-2.1-.9-3.5-2.3-3.5-4.3v-2.4Z', children: [{ path: '/manajemen-pengguna/hak-akses', label: 'Hak Akses' }] },
     { path: '/konfigurasi', label: 'Konfigurasi', managers: true, icon: 'M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1M12 18.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13' },
+    { path: '/log-aktivitas', label: 'Log Aktivitas', root: true, icon: 'M4 12a8 8 0 1 0 2.5-5.8L4 8.5M4 4v4.5h4.5M12 7.5V12l3 2' },
   ];
-  let MENU = $derived(ALL.filter((m) => !m.managers || ['super_admin', 'Admin'].includes(user.role)));
+  let MENU = $derived(ALL.filter((m) => (!m.managers || ['super_admin', 'Admin'].includes(user.role)) && (!m.root || user.role === 'super_admin')));
 
   // Alamat lama pendaftaran dialihkan, supaya link yang sudah tersimpan tetap jalan.
   function current() {
@@ -171,6 +173,8 @@
       <Pengguna {path} {user} {open} />
     {:else if active?.path === '/konfigurasi'}
       <Konfigurasi {path} {open} />
+    {:else if active?.path === '/log-aktivitas'}
+      <LogAktivitas />
     {/if}
     </div>
     <footer>Powered by <img src={logoVilacation} alt="Vilacation" width="93" height="22" /></footer>

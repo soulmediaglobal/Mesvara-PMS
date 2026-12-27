@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"log"
 	"math"
-	"net"
 	"net/http"
 	"strings"
 	"unicode/utf8"
@@ -24,6 +23,7 @@ type server struct {
 	files        fileStore
 	places       locator
 	secret       *vault // kosong kalau kunci enkripsi belum diisi di versi online
+	behindProxy  bool   // versi online: alamat pengunjung dibaca dari X-Real-IP
 }
 
 func (s *server) handler() http.Handler {
@@ -59,6 +59,7 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("POST /api/vendor-kategori", s.managers(s.saveVendorCategory))
 	mux.HandleFunc("PUT /api/vendor-kategori/{id}", s.managers(s.saveVendorCategory))
 	mux.HandleFunc("DELETE /api/vendor-kategori/{id}", s.managers(s.saveVendorCategory))
+	mux.HandleFunc("GET /api/log-aktivitas", s.superAdmins(s.listAudit))
 	mux.HandleFunc("GET /api/pilihan", s.staff(s.options))
 	mux.HandleFunc("GET /api/villa", s.staff(s.listVillas))
 	mux.HandleFunc("GET /api/property", s.staff(s.listUnits))
@@ -154,13 +155,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "isian tidak valid"})
 		return
 	}
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-	ua := strings.ToValidUTF8(r.UserAgent(), "")
-	if len(ua) > 300 {
-		ua = strings.ToValidUTF8(ua[:300], "")
-	}
-
-	token, user, err := s.auth.Login(r.Context(), in.Username, in.Password, in.Remember, client{ip, ua})
+	token, user, err := s.auth.Login(r.Context(), in.Username, in.Password, in.Remember, s.client(r))
 	var locked lockedError
 	switch {
 	case errors.As(err, &locked):
@@ -187,7 +182,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 // logout hanya mengakhiri sesi di perangkat ini. Sesi yang sudah habis tetap dijawab berhasil.
 func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 	if cookie, err := r.Cookie(cookieName); err == nil {
-		if err := s.auth.Logout(r.Context(), cookie.Value); err != nil {
+		if err := s.auth.Logout(r.Context(), cookie.Value, s.client(r)); err != nil {
 			serverError(w, err)
 			return
 		}

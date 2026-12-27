@@ -424,7 +424,7 @@ func (s *server) changePassword(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	if err := s.auth.ReplaceInitialPassword(r.Context(), user, cookie.Value, in.Password); err != nil {
+	if err := s.auth.ReplaceInitialPassword(s.audited(r, user).Context(), user, cookie.Value, in.Password); err != nil {
 		writeFailure(w, err)
 		return
 	}
