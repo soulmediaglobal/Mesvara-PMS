@@ -15,9 +15,6 @@ import (
 
 const maxAccounts, maxListings = 20, 100
 
-// listingOTAs sama dengan sumber booking, kecuali "Langsung" yang bukan tempat listing.
-var listingOTAs = slices.DeleteFunc(slices.Clone(bookingSources), func(s string) bool { return s == "Langsung" })
-
 // People adalah data orang yang sama dengan tahap 1 pendaftaran.
 type People struct {
 	OwnerName      string `json:"ownerName"`
@@ -451,7 +448,7 @@ func cleanLink(s string) string {
 // SaveListing menambah atau mengubah listing. in.ID 0 berarti listing baru.
 func (v *Villas) SaveListing(ctx context.Context, user User, unitID int64, in Listing) error {
 	errs := fieldErrors{}
-	if !slices.Contains(listingOTAs, in.OTA) {
+	if in.OTA == "" {
 		errs["ota"] = "Pilih nama OTA."
 	}
 	if in.URL = cleanLink(in.URL); in.URL == "" {
@@ -477,11 +474,19 @@ func (v *Villas) SaveListing(ctx context.Context, user User, unitID int64, in Li
 		if same {
 			return fieldErrors{"url": "Link ini sudah ada di daftar."}
 		}
+		var old Listing
 		if in.ID != 0 {
-			old, err := lockedListing(ctx, tx, unitID, in.ID, in.Version)
-			if err != nil {
+			var err error
+			if old, err = lockedListing(ctx, tx, unitID, in.ID, in.Version); err != nil {
 				return err
 			}
+		}
+		if in.OTA != old.OTA { // yang sudah nonaktif di Konfigurasi tetap boleh dipakai listing lamanya
+			if err := checkOTA(ctx, tx, in.OTA); err != nil {
+				return err
+			}
+		}
+		if in.ID != 0 {
 			// Harga ketikan hanya berlaku untuk OTA dan yang dijual saat itu, komisi hanya untuk OTA-nya.
 			price := old.ListingPrice
 			if old.OTA != in.OTA {

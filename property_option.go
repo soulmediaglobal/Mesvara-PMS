@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 )
 
 // OptionList adalah satu daftar pilihan di bagian "Pengaturan Property". Kuncinya sama dengan aturan kolom list di property_options.
@@ -13,24 +14,29 @@ type OptionList struct {
 	Key   string `json:"key"`
 	Label string `json:"label"`
 	Used  string `json:"used"` // dipakai di mana
-	// Linked: form di atas sudah mengambil pilihannya dari sini, bukan dari daftar di kode.
-	Linked bool `json:"linked"`
 }
 
 var optionLists = []OptionList{
-	{"sumber", "Sumber permintaan", "Pendaftaran Property, tahap 1", true},
-	{"jenis", "Jenis property", "Pendaftaran Property dan Profile", true},
-	{"ruangan", "Kategori ruangan", "tab Ruangan dan Fasilitas", true},
-	{"fasilitas", "Fasilitas & Barang", "Pendaftaran Property tahap 1, dan barangnya juga di tab Ruangan dan Fasilitas", true},
-	{"ota", "OTA", "Listing, harga, dan booking", false},
+	{"sumber", "Sumber permintaan", "Pendaftaran Property, tahap 1"},
+	{"jenis", "Jenis property", "Pendaftaran Property dan Profile"},
+	{"ruangan", "Kategori ruangan", "tab Ruangan dan Fasilitas"},
+	{"fasilitas", "Fasilitas & Barang", "Pendaftaran Property tahap 1, dan barangnya juga di tab Ruangan dan Fasilitas"},
+	{"ota", "OTA", "listing di Profile, Pengaturan Harga Sewa, Booking, dan Dompet"},
 }
 
 // facilityKinds adalah dua jenis di daftar "Fasilitas & Barang". Di property_options keduanya tetap tersimpan di kolom list,
 // jadi mengganti jenis berarti memindahkan pilihannya.
 var facilityKinds = []string{"fasilitas", "barang"}
 
-// PropertyOption adalah satu pilihan. Yang sudah dipakai form baru sumber permintaan, jenis property, fasilitas dan barang, dan kategori ruangan. Untuk OTA, bookingSources
-// di kode tetap berlaku sampai daftarnya disambungkan satu per satu.
+// directSource adalah asal booking tanpa OTA. Tidak boleh jadi nama OTA, karena booking-nya akan dihitung sebagai tamu langsung.
+const directSource = "Langsung"
+
+// otaUsed: OTA o sudah tercatat di data. Listing, booking, dompet, dan riwayat harga saling terhubung lewat namanya, bukan nomornya,
+// jadi sejak itu namanya dikunci dan tidak bisa dihapus. Data baru yang menyimpan nama OTA juga harus ditambahkan di sini.
+const otaUsed = `(o.list = 'ota' AND (EXISTS (SELECT 1 FROM unit_listings WHERE ota = o.name) OR EXISTS (SELECT 1 FROM bookings WHERE source = o.name)
+	OR EXISTS (SELECT 1 FROM pockets WHERE ota = o.name) OR EXISTS (SELECT 1 FROM unit_price_log WHERE ota = o.name)))`
+
+// PropertyOption adalah satu pilihan.
 type PropertyOption struct {
 	ID        int64  `json:"id"`
 	List      string `json:"list"`
@@ -51,7 +57,7 @@ type PropertyOption struct {
 
 func (v *Villas) PropertyOptions(ctx context.Context) ([]PropertyOption, error) {
 	list := []PropertyOption{}
-	err := v.each(ctx, `SELECT o.id, o.list, o.name, o.active, o.builtin, o.fixed_name, o.required, o.version, COALESCE(o.mode, ''), COALESCE(o.channel, ''), o.account_id, COALESCE(a.username, '')
+	err := v.each(ctx, `SELECT o.id, o.list, o.name, o.active, o.builtin, o.fixed_name OR `+otaUsed+`, o.required, o.version, COALESCE(o.mode, ''), COALESCE(o.channel, ''), o.account_id, COALESCE(a.username, '')
 		FROM property_options o LEFT JOIN social_accounts a ON a.id = o.account_id WHERE o.id > $1 ORDER BY o.id`, 0, func(rows *sql.Rows) error {
 		var o PropertyOption
 		err := rows.Scan(&o.ID, &o.List, &o.Name, &o.Active, &o.Builtin, &o.FixedName, &o.Required, &o.Version, &o.Mode, &o.Channel, &o.AccountID, &o.Username)
@@ -83,15 +89,20 @@ func (v *Villas) SavePropertyOption(ctx context.Context, user User, secret *vaul
 		if _, err := tx.ExecContext(ctx, `LOCK TABLE property_options IN SHARE ROW EXCLUSIVE MODE`); err != nil {
 			return err
 		}
+		var old PropertyOption
 		if in.ID != 0 {
-			var old PropertyOption
-			err := tx.QueryRowContext(ctx, `SELECT list, name, fixed_name, required FROM property_options WHERE id = $1 AND version = $2`, in.ID, in.Version).
+			err := tx.QueryRowContext(ctx, `SELECT o.list, o.name, o.fixed_name, o.required FROM property_options o WHERE o.id = $1 AND o.version = $2 FOR UPDATE`, in.ID, in.Version).
 				Scan(&old.List, &old.Name, &old.FixedName, &old.Required)
 			if err == sql.ErrNoRows {
 				return errStale
 			}
 			if err != nil {
 				return err
+			}
+			if old.List == "ota" && !old.FixedName { // dibaca setelah barisnya dikunci, supaya listing yang baru disimpan ikut terhitung
+				if err := tx.QueryRowContext(ctx, `SELECT `+otaUsed+` FROM property_options o WHERE o.id = $1`, in.ID).Scan(&old.FixedName); err != nil {
+					return err
+				}
 			}
 			if old.FixedName && in.Name != old.Name {
 				return fieldErrors{"name": "Nama ini dipakai bagian lain di aplikasi, jadi tidak bisa diganti."}
@@ -105,6 +116,9 @@ func (v *Villas) SavePropertyOption(ctx context.Context, user User, secret *vaul
 			if !slices.Contains(facilityKinds, old.List) || !slices.Contains(facilityKinds, in.List) {
 				in.List = old.List
 			}
+		}
+		if in.List == "ota" && in.Name != old.Name && strings.EqualFold(in.Name, directSource) {
+			return fieldErrors{"name": "Nama ini dipakai untuk booking tanpa OTA. Pakai nama lain."}
 		}
 		taken, err := optionTaken(ctx, tx, in.List, in.Name, in.ID)
 		if err != nil {
@@ -122,7 +136,7 @@ func (v *Villas) SavePropertyOption(ctx context.Context, user User, secret *vaul
 	})
 }
 
-// DeletePropertyOption hanya untuk pilihan yang ditambah sendiri. Saat daftarnya disambungkan, yang sudah dipakai data juga harus ditolak di sini.
+// DeletePropertyOption hanya untuk pilihan yang ditambah sendiri. Yang sudah dipakai data ditolak.
 func (v *Villas) DeletePropertyOption(ctx context.Context, id int64, version int) error {
 	return inTx(ctx, v.db, func(tx *sql.Tx) error {
 		var builtin bool
@@ -132,6 +146,13 @@ func (v *Villas) DeletePropertyOption(ctx context.Context, id int64, version int
 		}
 		if builtin {
 			return fieldErrors{"form": "Pilihan bawaan tidak bisa dihapus, cukup dinonaktifkan."}
+		}
+		var ota bool
+		if err := tx.QueryRowContext(ctx, `SELECT COALESCE((SELECT `+otaUsed+` FROM property_options o WHERE o.id = $1), FALSE)`, id).Scan(&ota); err != nil {
+			return err
+		}
+		if ota {
+			return fieldErrors{"form": "OTA ini sudah dipakai di listing, booking, dompet, atau riwayat harga, jadi tidak bisa dihapus. Cukup dinonaktifkan."}
 		}
 		var sources, kinds, facilities, items, rooms int // setiap sambungan baru ke daftar ini juga harus diperiksa di sini
 		if err := tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM villas WHERE source_id = $1), (SELECT count(*) FROM villa_units WHERE kind_id = $1), (SELECT count(*) FROM unit_facilities WHERE option_id = $1),
@@ -155,6 +176,34 @@ func (v *Villas) DeletePropertyOption(ctx context.Context, id int64, version int
 		}
 		return updateOne(ctx, tx, `DELETE FROM property_options WHERE id = $1 AND version = $2`, id, version)
 	})
+}
+
+// OTAChoice adalah satu pilihan OTA di form listing.
+type OTAChoice struct {
+	Name   string `json:"name"`
+	Active bool   `json:"active"`
+}
+
+// OTAs berisi semua OTA. Urutannya sama dengan di Konfigurasi, dengan "Lainnya" paling akhir.
+func (v *Villas) OTAs(ctx context.Context) ([]OTAChoice, error) {
+	list := []OTAChoice{}
+	err := v.each(ctx, `SELECT name, active FROM property_options WHERE list = 'ota' AND id > $1 AND name <> '`+directSource+`' ORDER BY name = 'Lainnya', id`, 0, func(rows *sql.Rows) error {
+		var o OTAChoice
+		err := rows.Scan(&o.Name, &o.Active)
+		list = append(list, o)
+		return err
+	})
+	return list, err
+}
+
+// checkOTA memastikan OTA yang baru dipilih masih aktif. Barisnya dikunci, jadi namanya tidak bisa diganti sebelum listing-nya tersimpan.
+func checkOTA(ctx context.Context, tx *sql.Tx, name string) error {
+	var active bool
+	err := tx.QueryRowContext(ctx, `SELECT active FROM property_options WHERE list = 'ota' AND name = $1 AND name <> $2 FOR SHARE`, name, directSource).Scan(&active)
+	if err == sql.ErrNoRows || (err == nil && !active) {
+		return fieldErrors{"ota": "OTA ini sudah tidak ada atau nonaktif di Konfigurasi. Pilih yang lain."}
+	}
+	return err
 }
 
 func (s *server) writePropertyOptions(w http.ResponseWriter, r *http.Request, err error) {

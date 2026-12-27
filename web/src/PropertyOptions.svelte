@@ -1,4 +1,4 @@
-<!-- Bagian "Pengaturan Property" di menu Konfigurasi: daftar pilihan untuk form property. Yang sudah tersambung ke formnya ditandai linked dari server. -->
+<!-- Bagian "Pengaturan Property" di menu Konfigurasi: daftar pilihan untuk form property. -->
 <script>
   import SaveBar from './SaveBar.svelte';
   import SocialIcon from './SocialIcon.svelte';
@@ -135,7 +135,7 @@
   {#if error}<p class="notice" role="alert">{error} <button type="button" onclick={load}>Coba lagi</button></p>
   {:else if !data}<p class="soft">Memuat…</p>
   {:else}
-    <div class="top"><div><h3>{list.label}</h3><p class="soft">{list.linked ? `Dipakai di ${list.used}.` : `Untuk ${list.used}. Belum tersambung, jadi pilihan di form itu belum ikut berubah.`}</p></div>
+    <div class="top"><div><h3>{list.label}</h3><p class="soft">Dipakai di {list.used}.</p></div>
       {#if form?.id !== 0}<button type="button" class="edge" onclick={() => edit()}>Tambah pilihan</button>{/if}</div>
     {#if flash}<p class="flash" role="status">{flash}</p>{/if}
     {#if failure && !form}<p class="notice fail" role="alert">{failure} {#if stale}<button type="button" onclick={reload}>Muat data terbaru</button>{/if}</p>{/if}

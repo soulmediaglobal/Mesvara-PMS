@@ -51,8 +51,8 @@ func TestPengaturanProperty(t *testing.T) {
 		return obj{"list": "sumber", "version": version, "source": obj{"mode": "offline", "name": name}}
 	}
 
-	// Isi awal. OTA harus sama dengan yang dipakai form sekarang, karena belum tersambung.
-	for list, want := range map[string][]string{"sumber": {"Instagram Utama Mesvara", "Instagram Fely", "Instagram Agas", "Whatsapp Admin", "Whatsapp Fely", "Whatsapp Agas", "Offline Meeting"}, "jenis": {"Villa", "Cottage", "Resort", "Guesthouse", "Coliving", "Apartemen"}, "ruangan": {"Kamar Tidur", "Ruang Tamu", "Kamar Mandi", "Ruang Makan", "Luar Ruangan", "Ruang Hiburan", "Area Lain"}, "ota": listingOTAs,
+	// Isi awal.
+	for list, want := range map[string][]string{"sumber": {"Instagram Utama Mesvara", "Instagram Fely", "Instagram Agas", "Whatsapp Admin", "Whatsapp Fely", "Whatsapp Agas", "Offline Meeting"}, "jenis": {"Villa", "Cottage", "Resort", "Guesthouse", "Coliving", "Apartemen"}, "ruangan": {"Kamar Tidur", "Ruang Tamu", "Kamar Mandi", "Ruang Makan", "Luar Ruangan", "Ruang Hiburan", "Area Lain"}, "ota": {"Vilacation", "Airbnb", "Booking.com", "Agoda", "Traveloka", "Tiket.com", "Trip.com", "Lainnya"},
 		"barang": {"AC", "TV", "Kulkas", "Setrika", "Dispenser", "Water Heater", "Mesin Cuci", "Kipas Angin", "Rice Cooker", "Microwave", "Kompor", "Hair Dryer"}} {
 		if got := names(list); !slices.Equal(got, want) {
 			t.Errorf("%s: %v, di kode %v", list, got, want)
@@ -105,9 +105,8 @@ func TestPengaturanProperty(t *testing.T) {
 	if slices.Contains(names("sumber"), "Referensi pemilik") {
 		t.Fatal("belum terhapus")
 	}
-	// Form lain belum terpengaruh: Airbnb sudah nonaktif di sini, tapi masih bisa dipilih di sana.
-	if _, o := do("GET", "/api/pilihan", nil); len(o["otas"].([]any)) != len(listingOTAs) {
-		t.Fatalf("form ikut berubah: %v", o["otas"])
+	if _, o := do("GET", "/api/pilihan", nil); o["otas"].([]any)[1].(obj)["active"] != false {
+		t.Fatalf("Airbnb masih aktif di form listing: %v", o["otas"])
 	}
 }
 

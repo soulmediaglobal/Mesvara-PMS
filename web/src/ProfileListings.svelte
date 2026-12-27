@@ -6,6 +6,8 @@
   let { property, ed, otas } = $props();
 
   let list = $derived(property.profile.listings);
+  // Yang nonaktif di Konfigurasi hanya tampil di listing yang sudah memakainya.
+  let saved = $derived(list.find((l) => l.id === ed.form?.id)?.ota);
   let path = $derived(`/api/property/${property.id}/listing`);
   let editing = $derived(ed.key === 'listing' && !!ed.form);
   let bedrooms = $derived(property.roomList.filter((r) => r.kind === 'Kamar Tidur'));
@@ -36,7 +38,7 @@
       <label class="field"><span>Nama OTA</span>
         <select bind:value={ed.form.ota} aria-invalid={ed.errors.ota ? 'true' : undefined}>
           <option value="">Pilih OTA</option>
-          {#each otas as ota (ota)}<option>{ota}</option>{/each}
+          {#each otas.filter((o) => o.active || o.name === saved) as o (o.name)}<option value={o.name}>{o.active ? o.name : `${o.name} (Nonaktif)`}</option>{/each}
         </select>{@render wrong('ota')}</label>
       <label class="field"><span>Yang dijual</span>
         <select bind:value={ed.form.roomId}>

@@ -11,10 +11,7 @@ import (
 	"unicode/utf8"
 )
 
-var (
-	bookingSources = []string{"Langsung", "Vilacation", "Airbnb", "Booking.com", "Agoda", "Traveloka", "Tiket.com", "Trip.com", "Lainnya"}
-	blockReasons   = []string{"Maintenance", "Dipakai pemilik", "Lainnya"}
-)
+var blockReasons = []string{"Maintenance", "Dipakai pemilik", "Lainnya"}
 
 const (
 	maxNights = 3660
@@ -89,10 +86,7 @@ func (b *Booking) clean() fieldErrors {
 		if b.Guests != nil && (*b.Guests < 1 || *b.Guests > 1000) {
 			errs["guests"] = "Jumlah tamu belum benar."
 		}
-		if b.Source != "" && !slices.Contains(bookingSources, b.Source) {
-			errs["source"] = "Pilih salah satu sumber."
-		}
-		if b.Source == "" {
+		if b.Source == "" { // selain Langsung, sumbernya diperiksa di setOrigin
 			b.Source = "Langsung"
 		}
 		cleanText(errs, "otaCode", &b.OTACode, 60)
@@ -417,7 +411,7 @@ func (s *server) writeBookings(w http.ResponseWriter, r *http.Request, unitID, s
 		writeFailure(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"bookings": list, "saved": saved, "sources": bookingSources, "reasons": blockReasons})
+	writeJSON(w, http.StatusOK, map[string]any{"bookings": list, "saved": saved, "reasons": blockReasons})
 }
 
 // quoteBooking menghitung harga konfigurasi dan memeriksa bentrok sebelum booking disimpan.
