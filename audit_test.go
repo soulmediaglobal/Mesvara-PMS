@@ -210,7 +210,7 @@ func TestLogAktivitas(t *testing.T) {
 	}
 
 	// Filter dan ringkasan.
-	for query, want := range map[string]int{"?tag=Logout": 1, "?tanda=gagal": 2, "?user=sari&tag=Add+Data": 1, "?cari=sopir+uji": 2, "?cari=%25": 0, "?menu=Konfigurasi": 2, "?sampai=2020-01-01": 0, "?halaman=99&tag=Logout": 1} {
+	for query, want := range map[string]int{"?tag=Logout": 1, "?status=gagal": 2, "?status=berhasil&tag=Login&user=sari": 1, "?penting=ya&tag=View+Password": 1, "?penting=ya&tag=Logout": 0, "?user=sari&tag=Add+Data": 1, "?cari=sopir+uji": 2, "?cari=%25": 0, "?menu=Konfigurasi": 2, "?sampai=2020-01-01": 0, "?halaman=99&tag=Logout": 1} {
 		if n := len(list(query)); n != want {
 			t.Errorf("%s: %d, mau %d", query, n, want)
 		}

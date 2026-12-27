@@ -34,6 +34,12 @@
   let active = $derived(MENU.find((m) => path === m.path || path.startsWith(m.path + '/')));
 
   let child = $derived(active?.children?.find((c) => path === c.path || path.startsWith(c.path + '/')));
+  let expanded = $state({});
+
+  // Ikuti halaman yang dibuka, termasuk lewat tautan langsung dan tombol Back.
+  $effect(() => {
+    if (child || active?.children) expanded[active.path] = true;
+  });
 
   // Halaman konfigurasi property memakai banner selebar halaman.
   let wide = $derived(path.startsWith('/management-property/'));
@@ -95,16 +101,33 @@
 {#snippet menu()}
   <nav aria-label="Menu utama">
     {#each MENU as item (item.path)}
-      <a href={item.path} aria-current={item === active && !child ? 'page' : undefined} onclick={(e) => open(e, item.path)}>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
-          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d={item.icon} />
-        </svg>
-        {item.label}
-      </a>
-      {#each item.children ?? [] as sub (sub.path)}
-        <a class="sub" href={sub.path} aria-current={sub === child ? 'page' : undefined} onclick={(e) => open(e, sub.path)}>{sub.label}</a>
-      {/each}
+      <div>
+        <div class="menu-row" class:parent={item === active && child}>
+          <a href={item.path} aria-current={item === active && !child ? 'page' : undefined} onclick={(e) => open(e, item.path)}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d={item.icon} />
+            </svg>
+            {item.label}
+          </a>
+          {#if item.children}
+            <button type="button" aria-label={`Submenu ${item.label}`} aria-expanded={!!expanded[item.path]}
+              onclick={() => expanded[item.path] = !expanded[item.path]}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m9 5 7 7-7 7" />
+              </svg>
+            </button>
+          {/if}
+        </div>
+        {#if item.children && expanded[item.path]}
+          <div class="submenu">
+            {#each item.children as sub (sub.path)}
+              <a class="sub" href={sub.path} aria-current={sub === child ? 'page' : undefined} onclick={(e) => open(e, sub.path)}>{sub.label}</a>
+            {/each}
+          </div>
+        {/if}
+      </div>
     {/each}
   </nav>
 {/snippet}
@@ -204,7 +227,22 @@
   nav a { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 10px; white-space: nowrap; font-size: 14px; font-weight: 500; color: #d4cfc3; border: 1px solid transparent; border-radius: 8px; transition: background-color 0.15s, color 0.15s; }
   nav a:hover { color: #f6f0e5; background: rgb(216 174 82 / 0.08); }
   nav a[aria-current] { font-weight: 600; color: #211a0b; background: #cfa953; }
-  nav .sub { min-height: 36px; margin-left: 19px; padding: 0 8px; font-size: 13px; letter-spacing: -0.02em; border-radius: 8px; }
+  .menu-row { display: flex; align-items: stretch; border-radius: 8px; }
+  .menu-row a { flex: 1; }
+  .menu-row:has(button) a { min-width: 0; gap: 8px; padding-right: 0; white-space: normal; line-height: 1.3; }
+  .menu-row.parent { background: rgb(216 174 82 / 0.08); }
+  .menu-row.parent a, .menu-row.parent button { color: #ebcd88; font-weight: 600; }
+  .menu-row button { flex: none; justify-content: center; min-height: 42px; width: 32px; padding: 0; border: 0; background: transparent; }
+  .menu-row button:hover { background: rgb(216 174 82 / 0.14); }
+  .menu-row button[aria-expanded="true"] svg { transform: rotate(90deg); }
+  .menu-row:has(a[aria-current]) { background: #cfa953; }
+  .menu-row:has(a[aria-current]) button { color: #211a0b; }
+  .submenu { display: grid; gap: 2px; margin: 4px 0 4px 21px; padding-left: 22px; position: relative; }
+  .submenu::before { content: ''; position: absolute; left: 0; top: 0; bottom: 18px; width: 1px; background: #524b34; }
+  nav .sub { position: relative; min-height: 36px; padding: 0 8px; font-size: 13px; letter-spacing: -0.02em; white-space: normal; }
+  nav .sub:not([aria-current]) { color: #bdb8ac; font-weight: 400; }
+  nav .sub::before { content: ''; position: absolute; left: -26px; top: 50%; transform: translateY(-50%); width: 5px; height: 5px; border-radius: 50%; background: #82795e; }
+  nav .sub[aria-current]::before { background: #cfa953; }
   header { display: flex; align-items: center; justify-content: flex-end; gap: 14px; padding: 20px 24px; }
   header p, .exit p { font-size: 14px; color: #f0b9a6; }
   header button { position: relative; z-index: 1; } /* judul Dashboard naik sampai ke baris ini, jangan sampai menutupi tombolnya */
@@ -238,7 +276,9 @@
     .panel { display: flex; flex-direction: column; min-height: 100%; padding: 8px 12px calc(16px + env(safe-area-inset-bottom)); }
     .close { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; padding-left: 10px; }
     nav a, nav .sub { min-height: 46px; font-size: 15px; }
-    nav .sub { margin-left: 32px; font-size: 14px; }
+    .menu-row button { width: 44px; }
+    .submenu::before { bottom: 23px; }
+    nav .sub { font-size: 14px; }
     .exit { margin-top: auto; padding-top: 20px; }
     .exit p { margin-bottom: 10px; }
     .exit button { width: 100%; justify-content: center; }

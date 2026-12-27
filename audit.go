@@ -912,9 +912,9 @@ func (s *server) listAudit(w http.ResponseWriter, r *http.Request, _ User) {
 	where := ` FROM audit_log WHERE ($1 = '' OR username = $1) AND ($2 = '' OR tag = $2) AND ($3 = '' OR menu = $3)
 		AND ($4 = '' OR at >= NULLIF($4, '')::date::timestamp AT TIME ZONE 'Asia/Jakarta')
 		AND ($5 = '' OR at < (NULLIF($5, '')::date + 1)::timestamp AT TIME ZONE 'Asia/Jakarta')
-		AND ($6 = '' OR ($6 = 'penting' AND important) OR ($6 = 'gagal' AND failed))
+		AND ($6 = '' OR failed = ($6 = 'gagal')) AND ($8 = '' OR important)
 		AND ($7 = '' OR concat_ws(' ', username, tag, place, subject, ip) ILIKE '%' || $7 || '%' OR changes::text ILIKE '%' || $7 || '%')`
-	args := []any{q.Get("user"), q.Get("tag"), q.Get("menu"), q.Get("dari"), q.Get("sampai"), q.Get("tanda"), search}
+	args := []any{q.Get("user"), q.Get("tag"), q.Get("menu"), q.Get("dari"), q.Get("sampai"), q.Get("status"), search, q.Get("penting")}
 	for i, a := range args[:3] {
 		args[i] = strings.ReplaceAll(a.(string), "\x00", "")
 	}
