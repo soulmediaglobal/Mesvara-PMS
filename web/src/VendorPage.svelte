@@ -1,4 +1,4 @@
-<!-- Bagian "Vendor" di menu Konfigurasi: pihak luar yang dipanggil atau dibayar per layanan. Kategori dengan purpose sudah dipakai form lain. -->
+<!-- Bagian "Vendor" di menu Konfigurasi: pihak luar yang dipanggil atau dibayar per layanan. Dipakai di form Kegiatan, dan kategori dengan purpose juga dipakai form lain. -->
 <script>
   import PhoneField from './PhoneField.svelte';
   import PlaceFields from './PlaceFields.svelte';
@@ -182,7 +182,7 @@
 <section aria-labelledby="vendor">
   <div class="top main"><h2 id="vendor">Vendor</h2>
     {#if data}<div class="pick" role="group" aria-label="Kategori vendor">{#each data.categories as c (c.id)}<button type="button" class={c === category ? 'on' : ''} aria-pressed={c === category} onclick={(e) => { choose(c.id); e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'center' }); }}>{c.name}</button>{/each}</div>{/if}</div>
-  <div class="top"><div><h3>{category?.name ?? 'Belum ada kategori'}</h3><p class="soft">Pihak luar yang dipanggil atau dibayar per layanan. {category?.purpose === 'internet' ? 'Dipakai untuk pilihan provider internet di Profile property.' : 'Belum tersambung ke data property.'}</p></div>
+  <div class="top"><div><h3>{category?.name ?? 'Belum ada kategori'}</h3><p class="soft">Pihak luar yang dipanggil atau dibayar per layanan. Dipakai di Kegiatan dan Maintenance{category?.purpose === 'internet' ? ', dan untuk pilihan provider internet di Profile property' : ''}.</p></div>
     {#if data}<div class="buttons">{#if !managing}<button type="button" class="edge" onclick={manage}>Kelola kategori</button>{/if}{#if category && form?.id !== 0}<button type="button" class="edge" onclick={() => edit()}>Tambah vendor</button>{/if}</div>{/if}</div>
   {#if flash}<p class="flash" role="status">{flash}</p>{/if}
   {#if error && !data}<p class="notice" role="alert">{error} <button type="button" onclick={load}>Coba lagi</button></p>

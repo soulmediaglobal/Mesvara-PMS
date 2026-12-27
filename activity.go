@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"net/http"
 	"slices"
 	"strconv"
@@ -21,13 +22,15 @@ type Activity struct {
 	Version     int    `json:"version"`
 	DoneOn      string `json:"doneOn"`
 	Description string `json:"description"`
-	Cost        *int64 `json:"cost"`      // rupiah
-	Payer       string `json:"payer"`     // penanggung biaya, hanya kalau ada biaya
-	Category    string `json:"category"`  // kategori pengeluaran, hanya kalau ada biaya
-	PocketID    *int64 `json:"pocketId"`  // dibayar dari
-	OwnerSide   bool   `json:"ownerSide"` // atau dibayar pemilik dari uang villa yang dia pegang
-	Fee         int64  `json:"fee"`       // biaya transfer
-	FeeAdded    bool   `json:"feeAdded"`  // ditambahkan di atas nominal. Kalau tidak, dipotong dari yang diterima
+	VendorID    *int64 `json:"vendorId"`   // yang mengerjakan, dari vendor di Konfigurasi
+	VendorName  string `json:"vendorName"` // hanya dibaca
+	Cost        *int64 `json:"cost"`       // rupiah
+	Payer       string `json:"payer"`      // penanggung biaya, hanya kalau ada biaya
+	Category    string `json:"category"`   // kategori pengeluaran, hanya kalau ada biaya
+	PocketID    *int64 `json:"pocketId"`   // dibayar dari
+	OwnerSide   bool   `json:"ownerSide"`  // atau dibayar pemilik dari uang villa yang dia pegang
+	Fee         int64  `json:"fee"`        // biaya transfer
+	FeeAdded    bool   `json:"feeAdded"`   // ditambahkan di atas nominal. Kalau tidak, dipotong dari yang diterima
 	Proof       *int64 `json:"proof"`
 	ProofName   string `json:"proofName"` // nama file kalau buktinya PDF, hanya dibaca
 }
@@ -82,12 +85,13 @@ func (a *Activity) clean() fieldErrors {
 func (v *Villas) Activities(ctx context.Context, unitID int64) ([]Activity, error) {
 	list := []Activity{}
 	err := v.each(ctx, `SELECT a.id, a.version, to_char(a.done_on, `+dateSQL+`), a.description, a.cost, COALESCE(a.payer, ''), COALESCE(a.category, ''), a.pocket_id, a.proof_id,
-			CASE WHEN f.content_type = 'application/pdf' THEN COALESCE(f.original_name, 'Dokumen.pdf') ELSE '' END, a.owner_side, a.fee, a.fee_added
+			CASE WHEN f.content_type = 'application/pdf' THEN COALESCE(f.original_name, 'Dokumen.pdf') ELSE '' END, a.owner_side, a.fee, a.fee_added,
+			a.vendor_id, COALESCE((SELECT name FROM vendors WHERE id = a.vendor_id), '')
 		FROM unit_activities a LEFT JOIN villa_files f ON f.id = a.proof_id WHERE a.unit_id = $1 ORDER BY a.done_on DESC, a.id DESC`, unitID,
 		func(rows *sql.Rows) error {
 			var a Activity
 			var name sql.NullString
-			err := rows.Scan(&a.ID, &a.Version, &a.DoneOn, &a.Description, &a.Cost, &a.Payer, &a.Category, &a.PocketID, &a.Proof, &name, &a.OwnerSide, &a.Fee, &a.FeeAdded)
+			err := rows.Scan(&a.ID, &a.Version, &a.DoneOn, &a.Description, &a.Cost, &a.Payer, &a.Category, &a.PocketID, &a.Proof, &name, &a.OwnerSide, &a.Fee, &a.FeeAdded, &a.VendorID, &a.VendorName)
 			a.ProofName = name.String
 			list = append(list, a)
 			return err
@@ -117,6 +121,18 @@ func (v *Villas) SaveActivity(ctx context.Context, user User, unitID int64, a Ac
 				return fieldErrors{"proof": "Bukti ini sudah dipakai di catatan lain."}
 			}
 		}
+		if a.VendorID != nil {
+			// Yang nonaktif hanya boleh untuk catatan yang memang sudah memakainya. Barisnya dikunci supaya tidak terhapus sebelum catatannya tersimpan.
+			var ok bool
+			err := tx.QueryRowContext(ctx, `SELECT active OR EXISTS (SELECT 1 FROM unit_activities WHERE unit_id = $2 AND id = $3 AND vendor_id = $1)
+				FROM vendors WHERE id = $1 FOR KEY SHARE`, *a.VendorID, unitID, a.ID).Scan(&ok)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			if !ok {
+				return fieldErrors{"vendorId": "Vendor ini sudah dinonaktifkan atau dihapus di Konfigurasi. Pilih yang lain."}
+			}
+		}
 		if a.PocketID != nil {
 			var known bool
 			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pockets WHERE unit_id = $1 AND id = $2 AND kind <> 'ota')`, unitID, *a.PocketID).Scan(&known); err != nil {
@@ -127,13 +143,13 @@ func (v *Villas) SaveActivity(ctx context.Context, user User, unitID int64, a Ac
 			}
 		}
 		if a.ID == 0 {
-			_, err := tx.ExecContext(ctx, `INSERT INTO unit_activities (unit_id, done_on, description, cost, payer, proof_id, created_by, updated_by, category, pocket_id, owner_side, fee, fee_added)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $8, $9, $10, $11, $12)`, unitID, a.DoneOn, a.Description, a.Cost, null(a.Payer), a.Proof, user.ID, null(a.Category), a.PocketID, a.OwnerSide, a.Fee, a.FeeAdded)
+			_, err := tx.ExecContext(ctx, `INSERT INTO unit_activities (unit_id, done_on, description, cost, payer, proof_id, created_by, updated_by, category, pocket_id, owner_side, fee, fee_added, vendor_id)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $8, $9, $10, $11, $12, $13)`, unitID, a.DoneOn, a.Description, a.Cost, null(a.Payer), a.Proof, user.ID, null(a.Category), a.PocketID, a.OwnerSide, a.Fee, a.FeeAdded, a.VendorID)
 			return err
 		}
-		return updateOne(ctx, tx, `UPDATE unit_activities SET done_on = $4, description = $5, cost = $6, payer = $7, proof_id = $8, category = $10, pocket_id = $11, owner_side = $12, fee = $13, fee_added = $14,
+		return updateOne(ctx, tx, `UPDATE unit_activities SET done_on = $4, description = $5, cost = $6, payer = $7, proof_id = $8, category = $10, pocket_id = $11, owner_side = $12, fee = $13, fee_added = $14, vendor_id = $15,
 			version = version + 1, updated_at = now(), updated_by = $9 WHERE unit_id = $1 AND id = $2 AND version = $3`,
-			unitID, a.ID, a.Version, a.DoneOn, a.Description, a.Cost, null(a.Payer), a.Proof, user.ID, null(a.Category), a.PocketID, a.OwnerSide, a.Fee, a.FeeAdded)
+			unitID, a.ID, a.Version, a.DoneOn, a.Description, a.Cost, null(a.Payer), a.Proof, user.ID, null(a.Category), a.PocketID, a.OwnerSide, a.Fee, a.FeeAdded, a.VendorID)
 	})
 }
 
@@ -179,14 +195,18 @@ func (s *server) saveActivity(w http.ResponseWriter, r *http.Request, user User)
 
 func (s *server) writeActivities(w http.ResponseWriter, r *http.Request, unitID int64, err error) {
 	var list []Activity
+	var vendors []VendorChoice
 	if err == nil {
 		list, err = s.villas().Activities(r.Context(), unitID)
+	}
+	if err == nil {
+		vendors, err = s.villas().VendorChoices(r.Context())
 	}
 	if err != nil {
 		writeFailure(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"activities": list})
+	writeJSON(w, http.StatusOK, map[string]any{"activities": list, "vendors": vendors})
 }
 
 // pathNumber membaca nomor lain di alamat selain id.

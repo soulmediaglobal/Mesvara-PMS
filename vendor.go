@@ -186,18 +186,42 @@ func (v *Villas) Providers(ctx context.Context) ([]Provider, error) {
 	return list, err
 }
 
+// VendorChoice adalah satu pilihan vendor di form Kegiatan. Halaman itu dibuka semua staf, jadi kontak dan catatannya tidak ikut.
+type VendorChoice struct {
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	Category string `json:"category"`
+	Active   bool   `json:"active"`
+}
+
+// VendorChoices berisi vendor yang aktif, ditambah yang nonaktif tapi masih dipakai kegiatan. Urut per kategori, sama dengan sub menunya.
+func (v *Villas) VendorChoices(ctx context.Context) ([]VendorChoice, error) {
+	list := []VendorChoice{}
+	err := v.each(ctx, `SELECT a.id, a.name, c.name, a.active FROM vendors a JOIN vendor_categories c ON c.id = a.category_id
+		WHERE a.id > $1 AND (a.active OR EXISTS (SELECT 1 FROM unit_activities WHERE vendor_id = a.id)) ORDER BY c.id, lower(a.name), a.id`, 0, func(rows *sql.Rows) error {
+		var c VendorChoice
+		err := rows.Scan(&c.ID, &c.Name, &c.Category, &c.Active)
+		list = append(list, c)
+		return err
+	})
+	return list, err
+}
+
 // DeleteVendor hanya untuk vendor yang belum dipakai data lain. Setiap sambungan baru ke vendor juga harus diperiksa di sini.
 func (v *Villas) DeleteVendor(ctx context.Context, id int64, version int) error {
 	return inTx(ctx, v.db, func(tx *sql.Tx) error {
-		var used int
+		var used, activities int
 		if _, err := tx.ExecContext(ctx, `SELECT 1 FROM vendors WHERE id = $1 FOR UPDATE`, id); err != nil {
 			return err
 		}
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM unit_configs WHERE internet_vendor_id = $1`, id).Scan(&used); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM unit_configs WHERE internet_vendor_id = $1), (SELECT count(*) FROM unit_activities WHERE vendor_id = $1)`, id).Scan(&used, &activities); err != nil {
 			return err
 		}
 		if used > 0 {
 			return fieldErrors{"form": fmt.Sprintf("Vendor ini jadi provider internet di %d property, jadi tidak bisa dihapus. Cukup dinonaktifkan.", used)}
+		}
+		if activities > 0 {
+			return fieldErrors{"form": fmt.Sprintf("Vendor ini tercatat di %d kegiatan, jadi tidak bisa dihapus. Cukup dinonaktifkan.", activities)}
 		}
 		return updateOne(ctx, tx, `DELETE FROM vendors WHERE id = $1 AND version = $2`, id, version)
 	})

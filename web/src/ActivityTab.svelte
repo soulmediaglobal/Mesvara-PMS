@@ -2,12 +2,13 @@
 <script>
   import PhotoPicker from './PhotoPicker.svelte';
   import SaveBar from './SaveBar.svelte';
-  import { api, explain, page, problem, readNumber, rupiah, thousands, today } from './shared.js';
+  import { activeChoices, api, explain, page, problem, readNumber, rupiah, thousands, today } from './shared.js';
 
   let { property } = $props();
 
   let list = $state.raw(null);
   let book = $state.raw(null); // pocket dan kategori dari Pencatatan Arus Kas
+  let vendors = $state.raw([]); // dari Konfigurasi
   let error = $state('');
   let flash = $state('');
   let month = $state(today().slice(0, 7)); // kosong berarti semua bulan
@@ -38,6 +39,7 @@
     // Pertama kali dibuka: kalau bulan ini kosong, tampilkan bulan terakhir yang ada isinya.
     if (!list && data.activities.length && !data.activities.some((a) => a.doneOn.startsWith(month))) month = data.activities[0].doneOn.slice(0, 7);
     list = data.activities;
+    vendors = data.vendors;
   }
   load();
   api('GET', `/api/property/${property.id}/arus-kas`).then(({ status, data }) => { if (status === 200) book = data.cash; });
@@ -56,7 +58,7 @@
 
   function edit(a) {
     if (changed && !confirm('Isian belum disimpan. Ganti ke catatan lain?')) return;
-    form = a ? { ...a } : { id: 0, version: 0, doneOn: today(), description: '', cost: null, payer: 'Kas Operasional Property', category: 'Maintenance', pocketId: null, ownerSide: false, fee: 0, feeAdded: true, proof: null };
+    form = a ? { ...a } : { id: 0, version: 0, doneOn: today(), description: '', vendorId: null, cost: null, payer: 'Kas Operasional Property', category: 'Maintenance', pocketId: null, ownerSide: false, fee: 0, feeAdded: true, proof: null };
     if (a && !a.payer) Object.assign(form, { payer: 'Kas Operasional Property', category: 'Maintenance' });
     form.hasFee = form.fee > 0;
     if (!form.fee) Object.assign(form, { fee: null, feeAdded: true });
@@ -65,6 +67,12 @@
     failure = flash = '';
     errors = {};
   }
+  // Dikelompokkan per kategori. Yang tersimpan di catatan ini tetap ada walau sudah nonaktif.
+  let choices = $derived.by(() => {
+    const saved = list?.find((a) => a.id === form?.id)?.vendorId;
+    const shownVendors = vendors.filter((v) => v.active || v.id === saved);
+    return [...new Set(shownVendors.map((v) => v.category))].map((name) => ({ name, vendors: activeChoices(shownVendors.filter((v) => v.category === name), saved) }));
+  });
   function save(event) {
     event.preventDefault();
     const fee = form.cost && form.hasFee ? (form.fee ?? 0) : 0;
@@ -87,6 +95,7 @@
     saving = false;
     if (status === 200) {
       list = data.activities;
+      vendors = data.vendors;
       if (method !== 'DELETE' && month && !body.doneOn.startsWith(month)) month = body.doneOn.slice(0, 7);
       form = null;
       flash = message;
@@ -118,6 +127,7 @@
         <label class="field"><span>Deskripsi</span><input bind:value={form.description} maxlength="500" autocomplete="off" placeholder="Misalnya Servis kolam renang" aria-invalid={errors.description ? 'true' : undefined} />{@render wrong('description')}</label>
         <div class="grid four">
           <label class="field"><span>Tanggal</span><input type="date" bind:value={form.doneOn} aria-invalid={errors.doneOn ? 'true' : undefined} />{@render wrong('doneOn')}</label>
+          <label class="field"><span>Vendor<em>&nbsp;(opsional)</em></span><select bind:value={form.vendorId} aria-invalid={errors.vendorId ? 'true' : undefined}><option value={null}>Tanpa vendor</option>{#each choices as g (g.name)}<optgroup label={g.name}>{#each g.vendors as v (v.id)}<option value={v.id}>{v.label}</option>{/each}</optgroup>{/each}</select>{@render wrong('vendorId')}</label>
           <label class="field"><span>Nominal (Rp)<em>&nbsp;(kalau ada)</em></span><input value={form.cost ? thousands.format(form.cost) : ''} inputmode="numeric" autocomplete="off" aria-invalid={errors.cost ? 'true' : undefined} oninput={(e) => (form.cost = readNumber(e.currentTarget))} />{@render wrong('cost')}</label>
           <label class="field"><span>Penanggung biaya</span><select bind:value={form.payer} disabled={!form.cost}><option>Pemilik</option><option>Manajemen</option><option>Kas Operasional Property</option></select>{@render wrong('payer')}</label>
           <label class="field"><span>Dibayar dari</span><select value={form.ownerSide && form.payer !== 'Pemilik' ? 'pemilik' : form.pocketId} onchange={(e) => { const n = e.currentTarget.selectedIndex; form.pocketId = pockets[n - 1]?.id ?? null; form.ownerSide = n > pockets.length; }} disabled={!form.cost} aria-invalid={errors.pocketId ? 'true' : undefined}><option value={null}>{form.payer === 'Kas Operasional Property' ? 'Belum dipilih' : `Langsung oleh ${form.payer.toLowerCase()}`}</option>{#each pockets as p (p.id)}<option value={p.id}>{p.name}</option>{/each}{#if form.payer !== 'Pemilik'}<option value="pemilik">Dibayar langsung oleh pemilik</option>{/if}</select>{@render wrong('pocketId')}</label>
@@ -150,7 +160,7 @@
       {#each shown as a (a.id)}
         <article>
           <p class="date"><b>{part(a.doneOn, { day: 'numeric' })}</b><span class="soft">{part(a.doneOn, { month: 'short', year: 'numeric' })}</span></p>
-          <div class="what"><h3>{a.description}</h3>
+          <div class="what"><h3>{a.description}</h3>{#if a.vendorName}<p class="soft">{a.vendorName}</p>{/if}
             {#if a.proof}<a href="/api/foto/{a.proof}" target="_blank" rel="noopener">Lihat bukti</a>{:else if a.cost}<p class="warn">Bukti belum ada</p>{/if}</div>
           <div class="cost"><b>{a.cost ? rupiah.format(spent(a)) : 'Tanpa biaya'}</b>{#if a.fee}<span class="soft">{a.feeAdded ? 'Termasuk' : 'Dipotong'} biaya transfer {rupiah.format(a.fee)}</span>{/if}{#if a.cost}<span class="soft">Ditanggung {a.payer === 'Kas Operasional Property' ? a.payer : a.payer.toLowerCase()}</span>{/if}</div>
           <div class="do"><button type="button" class="edge" aria-label="Ubah {a.description}" onclick={() => { edit(a); scrollTo({ top: 150, behavior: 'smooth' }); }}>Ubah</button><button type="button" class="edge" disabled={saving} aria-label="Hapus {a.description}" onclick={() => remove(a)}>Hapus</button></div>

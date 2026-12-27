@@ -214,3 +214,58 @@ func TestProviderInternet(t *testing.T) {
 		t.Fatalf("kategori: %v", out)
 	}
 }
+
+// Kegiatan menyimpan nomor vendornya. Biayanya tidak terpengaruh.
+func TestVendorKegiatan(t *testing.T) {
+	db, do, unit, _ := setupUnit(t)
+	reset := func() {
+		db.Exec(`UPDATE unit_activities SET vendor_id = NULL`)
+		db.Exec(`DELETE FROM vendors WHERE name LIKE 'Uji%'`)
+	}
+	reset()
+	t.Cleanup(reset)
+	send := func(method, to string, in obj, want int) obj {
+		t.Helper()
+		code, out := do(method, to, in)
+		if code != want {
+			t.Fatalf("%s %s %v: %d %v", method, to, in, code, out)
+		}
+		return out
+	}
+	var ac, id int64
+	db.QueryRow(`SELECT id FROM vendor_categories WHERE name = 'Service AC'`).Scan(&ac)
+	send("POST", "/api/vendor", obj{"categoryId": ac, "name": "Uji AC", "active": true, "contacts": []obj{{"name": "Budi"}}}, 200)
+	db.QueryRow(`SELECT id FROM vendors WHERE name = 'Uji AC'`).Scan(&id)
+	list := unit + "/kegiatan"
+	note := obj{"doneOn": "2026-12-01", "description": "Servis AC", "vendorId": id, "cost": 250000, "payer": "Manajemen", "category": "Maintenance"}
+	out := send("POST", list, note, 200)
+	a := out["activities"].([]any)[0].(obj)
+	if a["vendorName"] != "Uji AC" || a["cost"] != 250000.0 {
+		t.Fatalf("tersimpan: %v", a)
+	}
+	at := "/api/vendor/" + jsonNum(id)
+	send("DELETE", at, obj{"version": 1}, 422)
+	send("PUT", at, obj{"name": "Uji AC Baru", "active": false, "version": 1}, 200)
+	out = send("GET", list, nil, 200)
+	if a = out["activities"].([]any)[0].(obj); a["vendorName"] != "Uji AC Baru" {
+		t.Fatalf("ganti nama: %v", a)
+	}
+	found := false
+	for _, v := range out["vendors"].([]any) {
+		if v := v.(obj); v["name"] == "Uji AC Baru" {
+			found = v["active"] == false && v["category"] == "Service AC" && len(v) == 4
+		}
+	}
+	if !found {
+		t.Fatalf("pilihan: %v", out["vendors"])
+	}
+	send("PUT", list+"/"+jsonNum(a["id"]), a, 200)
+	send("POST", list, note, 422)
+	note["vendorId"] = 999999
+	send("POST", list, note, 422)
+	a["vendorId"], a["version"] = nil, 2
+	if a = send("PUT", list+"/"+jsonNum(a["id"]), a, 200)["activities"].([]any)[0].(obj); a["vendorId"] != nil || a["vendorName"] != "" || a["cost"] != 250000.0 {
+		t.Fatalf("dikosongkan: %v", a)
+	}
+	send("DELETE", at, obj{"version": 2}, 200)
+}
