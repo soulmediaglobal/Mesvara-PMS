@@ -115,13 +115,22 @@ func run() error {
 		}
 	}
 
+	var secret *vault
+	if key := os.Getenv("SECRET_KEY"); key != "" || !online {
+		if secret, err = openVault(key, "data/kunci-rahasia.txt"); err != nil {
+			return err
+		}
+	} else {
+		log.Print("SECRET_KEY belum diisi, jadi password akun social media belum bisa disimpan atau dibuka")
+	}
+
 	addr := env("ADDR", "127.0.0.1:3100")
 	if online {
 		addr = env("ADDR", ":"+env("PORT", "8080"))
 	}
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           (&server{auth: auth, secureCookie: env("COOKIE_SECURE", strconv.FormatBool(online)) == "true", files: files}).handler(),
+		Handler:           (&server{auth: auth, secureCookie: env("COOKIE_SECURE", strconv.FormatBool(online)) == "true", files: files, secret: secret}).handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       2 * time.Minute, // cukup untuk PDF 20 MB lewat internet yang lambat
 		IdleTimeout:       2 * time.Minute,

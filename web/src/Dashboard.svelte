@@ -1,7 +1,9 @@
 <script>
   import logo from './assets/logo-mesvara.webp';
+  import logoVilacation from './assets/logo-vilacation.webp';
   import Pendaftaran from './Pendaftaran.svelte';
   import Karyawan from './Karyawan.svelte';
+  import Konfigurasi from './Konfigurasi.svelte';
   import ManagementProperty from './ManagementProperty.svelte';
   import Overview from './Overview.svelte';
   import Pengguna from './Pengguna.svelte';
@@ -16,6 +18,7 @@
     { path: '/management-property', label: 'Management Property', icon: 'M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M7 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0' },
     { path: '/karyawan', label: 'Karyawan', icon: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18.5 14.5a6.5 6.5 0 0 1 3 5.5', children: [{ path: '/karyawan/rekrutmen', label: 'Rekrutmen' }, { path: '/karyawan/posisi', label: 'Setting Posisi Karyawan' }] },
     { path: '/manajemen-pengguna', label: 'Manajemen Pengguna', managers: true, icon: 'M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M3.5 20a6.5 6.5 0 0 1 9-6M18 13.5l3.5 1.3v2.4c0 2-1.4 3.4-3.5 4.3-2.1-.9-3.5-2.3-3.5-4.3v-2.4Z', children: [{ path: '/manajemen-pengguna/hak-akses', label: 'Hak Akses' }] },
+    { path: '/konfigurasi', label: 'Konfigurasi', managers: true, icon: 'M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1M12 18.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13' },
   ];
   let MENU = $derived(ALL.filter((m) => !m.managers || ['super_admin', 'Admin'].includes(user.role)));
 
@@ -155,6 +158,7 @@
   </dialog>
 
   <main aria-label={child?.label ?? active?.label ?? 'Dashboard'}>
+    <div class="body">
     {#if active?.path === '/'}
       <Overview {open} />
     {:else if active?.path === '/pendaftaran-property'}
@@ -165,7 +169,11 @@
       <Karyawan {path} {open} {go} />
     {:else if active?.path === '/manajemen-pengguna'}
       <Pengguna {path} {user} {open} />
+    {:else if active?.path === '/konfigurasi'}
+      <Konfigurasi {path} {open} />
     {/if}
+    </div>
+    <footer>Powered by <img src={logoVilacation} alt="Vilacation" width="93" height="22" /></footer>
   </main>
 </div>
 
@@ -183,7 +191,11 @@
   aside { grid-row: 1 / -1; padding: 22px 12px; background: rgb(15 20 19 / 0.93); border-right: 1px solid #3f3922; }
   .brand { display: block; width: fit-content; margin: 0 auto 24px; border-radius: 8px; }
   .brand img { width: 68px; height: auto; filter: drop-shadow(0 0 14px rgb(216 174 82 / 0.28)); }
-  main { min-width: 0; padding: 8px 24px 32px; }
+  main { display: flex; flex-direction: column; min-width: 0; padding: 8px 24px 0; }
+  /* Footer selalu di dasar layar kalau isi halamannya pendek. */
+  .body { flex: 1 0 auto; width: 100%; min-width: 0; }
+  footer { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 32px 0 20px; font-size: 13px; color: #b5b0a4; }
+  footer img { display: block; width: auto; height: 20px; opacity: 0.9; }
   nav { display: grid; gap: 6px; }
   nav a { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 10px; white-space: nowrap; font-size: 14px; font-weight: 500; color: #d4cfc3; border: 1px solid transparent; border-radius: 8px; transition: background-color 0.15s, color 0.15s; }
   nav a:hover { color: #f6f0e5; background: rgb(216 174 82 / 0.08); }
@@ -211,7 +223,9 @@
     .top a { border-radius: 8px; }
     .top img, .close img { display: block; width: 40px; height: auto; }
     .top span { font-size: 13px; line-height: 1.3; text-align: right; color: #d4cfc3; }
-    main { grid-row: 2; min-width: 0; padding: 16px; }
+    main { grid-row: 2; min-width: 0; padding: 16px 16px 0; }
+    /* Halaman yang punya bar bawah: footernya naik supaya tidak tertutup. */
+    main:has(:global(.dock)) footer { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
     .wide main { grid-row: 2; grid-column: 1; padding: 0; }
 
     dialog[open] { display: block; }

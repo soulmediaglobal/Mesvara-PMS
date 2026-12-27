@@ -23,6 +23,7 @@ type server struct {
 	secureCookie bool
 	files        fileStore
 	places       locator
+	secret       *vault // kosong kalau kunci enkripsi belum diisi di versi online
 }
 
 func (s *server) handler() http.Handler {
@@ -36,6 +37,28 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("PUT /api/pengguna/{id}", s.managers(s.saveUserAccount))
 	mux.HandleFunc("PUT /api/pengguna/{id}/aktif", s.managers(s.setAccountActive))
 	mux.HandleFunc("PUT /api/pengguna/{id}/password", s.managers(s.resetPassword))
+	mux.HandleFunc("GET /api/manajemen", s.managers(s.getManagement))
+	mux.HandleFunc("PUT /api/manajemen", s.managers(s.saveManagement))
+	mux.HandleFunc("GET /api/rekening-manajemen", s.managers(s.listManagementAccounts))
+	mux.HandleFunc("POST /api/rekening-manajemen", s.managers(s.saveManagementAccount))
+	mux.HandleFunc("PUT /api/rekening-manajemen/{id}", s.managers(s.saveManagementAccount))
+	mux.HandleFunc("DELETE /api/rekening-manajemen/{id}", s.managers(s.saveManagementAccount))
+	mux.HandleFunc("GET /api/akun-sosmed", s.managers(s.listSocialAccounts))
+	mux.HandleFunc("POST /api/akun-sosmed", s.managers(s.saveSocialAccount))
+	mux.HandleFunc("PUT /api/akun-sosmed/{id}", s.managers(s.saveSocialAccount))
+	mux.HandleFunc("DELETE /api/akun-sosmed/{id}", s.managers(s.saveSocialAccount))
+	mux.HandleFunc("POST /api/akun-sosmed/{id}/password", s.managers(s.showSocialPassword))
+	mux.HandleFunc("GET /api/pengaturan-property", s.managers(s.listPropertyOptions))
+	mux.HandleFunc("POST /api/pengaturan-property", s.managers(s.savePropertyOption))
+	mux.HandleFunc("PUT /api/pengaturan-property/{id}", s.managers(s.savePropertyOption))
+	mux.HandleFunc("DELETE /api/pengaturan-property/{id}", s.managers(s.savePropertyOption))
+	mux.HandleFunc("GET /api/vendor", s.managers(s.listVendors))
+	mux.HandleFunc("POST /api/vendor", s.managers(s.saveVendor))
+	mux.HandleFunc("PUT /api/vendor/{id}", s.managers(s.saveVendor))
+	mux.HandleFunc("DELETE /api/vendor/{id}", s.managers(s.saveVendor))
+	mux.HandleFunc("POST /api/vendor-kategori", s.managers(s.saveVendorCategory))
+	mux.HandleFunc("PUT /api/vendor-kategori/{id}", s.managers(s.saveVendorCategory))
+	mux.HandleFunc("DELETE /api/vendor-kategori/{id}", s.managers(s.saveVendorCategory))
 	mux.HandleFunc("GET /api/pilihan", s.staff(s.options))
 	mux.HandleFunc("GET /api/villa", s.staff(s.listVillas))
 	mux.HandleFunc("GET /api/property", s.staff(s.listUnits))

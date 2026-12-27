@@ -36,7 +36,11 @@ func setup(t *testing.T) (*sql.DB, *Auth, http.Handler) {
 	if err := auth.SetPassword(ctx, "r00t", goodPassword); err != nil {
 		t.Fatal(err)
 	}
-	return db, auth, (&server{auth: auth, files: dirStore(t.TempDir())}).handler()
+	secret, err := openVault("", t.TempDir()+"/kunci.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return db, auth, (&server{auth: auth, files: dirStore(t.TempDir()), secret: secret}).handler()
 }
 
 func mustExec(t *testing.T, db *sql.DB, q string) {

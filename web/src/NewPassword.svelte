@@ -1,6 +1,7 @@
 <!-- Password awal dari Admin wajib diganti dulu. Aplikasi baru terbuka setelah ini. -->
 <script>
   import logo from './assets/logo-mesvara.webp';
+  import logoVilacation from './assets/logo-vilacation.webp';
   import './login.css';
   import { api, problem } from './shared.js';
 
@@ -52,6 +53,9 @@
       <p class="login-help"><button type="button" onclick={logout}>Keluar</button></p>
     </form>
   </main>
+  <footer class="login-footer">
+    Powered by <img src={logoVilacation} alt="Vilacation" width="108" height="26" />
+  </footer>
 </div>
 
 <style>

@@ -269,7 +269,7 @@
   .change input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: inherit; }
   .change input::file-selector-button { cursor: inherit; }
 
-  .content { padding: 0 28px 40px; }
+  .content { padding: 0 28px 8px; }
   .dock, dialog { display: none; }
   .tabs { display: flex; gap: 0; position: sticky; top: 0; z-index: 5; margin-bottom: 22px; background: #0b1011; border-bottom: 1px solid #3b4240; overflow-x: auto; scrollbar-width: none; }
   .tabs a { flex: none; display: grid; align-content: center; min-height: 44px; padding: 0 clamp(8px, 1.6vw - 11px, 18px); font-size: 14px; line-height: 1.3; white-space: nowrap; color: #c5c0b4; border-bottom: 2px solid transparent; }
@@ -290,7 +290,7 @@
     .name { flex-basis: 100%; }
     .state { min-height: 30px; padding: 0 12px; font-size: 13px; }
     .change { position: absolute; top: 8px; right: 16px; }
-    .content { padding: 0 16px 100px; }
+    .content { padding: 0 16px 8px; }
     .tabs { display: none; }
     /* Tombol utama tetap di samping judul tab. */
     .content :global(:is(.top, .title):has(> h2 + :is(.gold, .buttons))) { flex-wrap: nowrap; gap: 12px; }
