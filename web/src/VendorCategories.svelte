@@ -75,9 +75,9 @@
     {#if form?.id === c.id}{@render editor()}
     {:else}
       <div class="item">
-        <p class="what"><b>{c.name}</b> <span class="soft">{count(c) ? `${count(c)} vendor` : 'Belum ada vendor'}</span></p>
+        <p class="what"><b>{c.name}</b> <span class="soft">{count(c) ? `${count(c)} vendor` : 'Belum ada vendor'}{c.purpose ? ', dipakai di Profile property' : ''}</span></p>
         <div class="do"><button type="button" class="edge" aria-label="Ubah nama {c.name}" onclick={() => edit(c)}>Ubah nama</button>
-          {#if !count(c)}<button type="button" class="edge" disabled={saving} aria-label="Hapus kategori {c.name}" onclick={() => remove(c)}>Hapus</button>{/if}</div>
+          {#if !count(c) && !c.purpose}<button type="button" class="edge" disabled={saving} aria-label="Hapus kategori {c.name}" onclick={() => remove(c)}>Hapus</button>{/if}</div>
       </div>
     {/if}
   {/each}

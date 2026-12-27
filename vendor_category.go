@@ -10,14 +10,15 @@ import (
 type VendorCategory struct {
 	ID      int64  `json:"id"`
 	Name    string `json:"name"`
+	Purpose string `json:"purpose"` // internet: pilihan provider di Profile. Hanya dibaca, dan kategorinya tidak bisa dihapus
 	Version int    `json:"version"`
 }
 
 func (v *Villas) VendorCategories(ctx context.Context) ([]VendorCategory, error) {
 	list := []VendorCategory{}
-	err := v.each(ctx, `SELECT id, name, version FROM vendor_categories WHERE id > $1 ORDER BY id`, 0, func(rows *sql.Rows) error {
+	err := v.each(ctx, `SELECT id, name, COALESCE(purpose, ''), version FROM vendor_categories WHERE id > $1 ORDER BY id`, 0, func(rows *sql.Rows) error {
 		var c VendorCategory
-		err := rows.Scan(&c.ID, &c.Name, &c.Version)
+		err := rows.Scan(&c.ID, &c.Name, &c.Purpose, &c.Version)
 		list = append(list, c)
 		return err
 	})
@@ -57,9 +58,12 @@ func (v *Villas) DeleteVendorCategory(ctx context.Context, id int64, version int
 		if err := lockVendors(ctx, tx); err != nil {
 			return err
 		}
-		var used bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM vendors WHERE category_id = $1)`, id).Scan(&used); err != nil {
+		var used, linked bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM vendors WHERE category_id = $1), EXISTS (SELECT 1 FROM vendor_categories WHERE id = $1 AND purpose IS NOT NULL)`, id).Scan(&used, &linked); err != nil {
 			return err
+		}
+		if linked {
+			return fieldErrors{"form": "Kategori ini dipakai pilihan provider internet di Profile property, jadi tidak bisa dihapus. Namanya boleh diganti."}
 		}
 		if used {
 			return fieldErrors{"form": "Kategori ini masih berisi vendor, termasuk yang nonaktif, jadi tidak bisa dihapus."}

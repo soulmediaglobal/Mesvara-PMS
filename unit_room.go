@@ -4,20 +4,15 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/lib/pq"
 )
 
-// Kategori ruangan dari Ray. Hanya "Kamar Tidur" yang bisa disewakan per kamar, dan hanya "Area Lain" yang punya subkategori.
-// Kalau berubah, aturan kolom kind di unit_rooms juga harus diubah.
-var roomKinds = []string{bedroom, "Ruang Tamu", "Kamar Mandi", "Ruang Makan", "Luar Ruangan", "Ruang Hiburan", otherArea}
-
 const (
 	maxUnitRooms = 500
-	otherArea    = "Area Lain"
+	otherArea    = "Area Lain" // satu-satunya kategori yang punya subkategori. Namanya dikunci di Konfigurasi, sama seperti bedroom
 )
 
 // UnitRoom adalah satu ruangan di dalam property.
@@ -26,7 +21,8 @@ type UnitRoom struct {
 	Slug    string  `json:"slug"` // alamat halamannya
 	Version int     `json:"version"`
 	Name    string  `json:"name"`
-	Kind    string  `json:"kind"`
+	KindID  *int64  `json:"kindId"`  // kategori di Konfigurasi
+	Kind    string  `json:"kind"`    // namanya, hanya dibaca
 	Subkind string  `json:"subkind"` // hanya untuk Area Lain
 	Photos  []int64 `json:"photos"`  // yang pertama jadi sampul
 }
@@ -48,9 +44,41 @@ type UnitDetail struct {
 	Team           []TeamMember     `json:"team"`
 	RoomList       []UnitRoom       `json:"roomList"`
 	Items          []UnitItem       `json:"items"`
-	RoomKinds      []string         `json:"roomKinds"`
+	ItemChoices    []FacilityOption `json:"itemChoices"` // pilihan untuk Items, dari Konfigurasi
+	RoomKinds      []RoomKind       `json:"roomKinds"`
 	Facilities     []string         `json:"facilities"` // dari pendaftaran, hanya ditawarkan
 	VisitRooms     []Room           `json:"visitRooms"` // foto visit yang belum dipakai ruangan mana pun, hanya ditawarkan
+}
+
+// RoomKind adalah satu pilihan kategori ruangan.
+type RoomKind struct {
+	ID     int64  `json:"id"`
+	Name   string `json:"name"`
+	Active bool   `json:"active"`
+}
+
+// RoomKinds berisi kategori yang aktif, ditambah yang nonaktif tapi masih dipakai ruangan. Urutannya sama dengan di Konfigurasi.
+func (v *Villas) RoomKinds(ctx context.Context) ([]RoomKind, error) {
+	list := []RoomKind{}
+	err := v.each(ctx, `SELECT id, name, active FROM property_options o
+		WHERE list = 'ruangan' AND id > $1 AND (active OR EXISTS (SELECT 1 FROM unit_rooms WHERE kind_id = o.id)) ORDER BY id`, 0, func(rows *sql.Rows) error {
+		var k RoomKind
+		err := rows.Scan(&k.ID, &k.Name, &k.Active)
+		list = append(list, k)
+		return err
+	})
+	return list, err
+}
+
+// roomKindName mengembalikan nama kategori yang dipilih, atau kosong kalau tidak boleh dipakai. Yang nonaktif hanya boleh untuk ruangan
+// yang memang sudah memakainya. Barisnya dikunci supaya tidak terhapus sebelum ruangannya tersimpan.
+func roomKindName(ctx context.Context, tx *sql.Tx, unitID, roomID int64, kindID *int64) (name string, err error) {
+	err = tx.QueryRowContext(ctx, `SELECT name FROM property_options WHERE id = $1 AND list = 'ruangan'
+		AND (active OR EXISTS (SELECT 1 FROM unit_rooms WHERE unit_id = $2 AND id = $3 AND kind_id = $1)) FOR KEY SHARE`, kindID, unitID, roomID).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return name, err
 }
 
 func (r *UnitRoom) clean() fieldErrors {
@@ -65,8 +93,8 @@ func (r *UnitRoom) clean() fieldErrors {
 	if r.Name == "" {
 		errs["name"] = "Nama ruangan wajib diisi."
 	}
-	if !slices.Contains(roomKinds, r.Kind) {
-		errs["kind"] = "Pilih kategori ruangan."
+	if r.Kind == "" {
+		errs["kind"] = "Pilih kategori ruangan. Yang nonaktif di Konfigurasi tidak bisa dipilih."
 	}
 	if r.Kind != otherArea {
 		r.Subkind = ""
@@ -104,8 +132,8 @@ func (v *Villas) prepareUnit(ctx context.Context, user User, unitID int64) error
 		}
 		_, err := tx.ExecContext(ctx, `WITH fresh AS (
 				UPDATE villa_units SET rooms_created = TRUE WHERE id = $1 AND NOT rooms_created AND rooms IS NOT NULL RETURNING id, rooms)
-			INSERT INTO unit_rooms (unit_id, name, kind, updated_by)
-			SELECT id, 'Kamar ' || n, $3, $2 FROM fresh, generate_series(1, fresh.rooms) n ORDER BY n`, unitID, user.ID, bedroom)
+			INSERT INTO unit_rooms (unit_id, name, kind, kind_id, updated_by)
+			SELECT id, 'Kamar ' || n, $3, (SELECT id FROM property_options WHERE list = 'ruangan' AND name = $3), $2 FROM fresh, generate_series(1, fresh.rooms) n ORDER BY n`, unitID, user.ID, bedroom)
 		if err != nil {
 			return err
 		}
@@ -116,12 +144,12 @@ func (v *Villas) prepareUnit(ctx context.Context, user User, unitID int64) error
 
 // GetUnit mengembalikan satu property yang siap operasional, lengkap dengan ruangannya.
 func (v *Villas) GetUnit(ctx context.Context, user User, id int64) (UnitDetail, error) {
-	out := UnitDetail{RoomList: []UnitRoom{}, RoomKinds: roomKinds, Facilities: []string{}, VisitRooms: []Room{}}
+	out := UnitDetail{RoomList: []UnitRoom{}, Facilities: []string{}, VisitRooms: []Room{}}
 	if err := v.prepareUnit(ctx, user, id); err != nil {
 		return out, err
 	}
-	err := v.db.QueryRowContext(ctx, `SELECT u.id, u.name, COALESCE(u.kind, ''), u.rooms, COALESCE(o.name, ''),
-			to_char(v.operational_on, `+dateSQL+`), v.id, u.facilities, u.banner_id,
+	err := v.db.QueryRowContext(ctx, `SELECT u.id, u.name, COALESCE((SELECT name FROM property_options WHERE id = u.kind_id), ''), u.rooms, COALESCE(o.name, ''),
+			to_char(v.operational_on, `+dateSQL+`), v.id, ARRAY(SELECT p.name FROM unit_facilities f JOIN property_options p ON p.id = f.option_id WHERE f.unit_id = u.id ORDER BY p.id) || u.facilities, u.banner_id,
 			(SELECT p.file_id FROM visit_photos p JOIN visit_rooms r ON r.id = p.room_id WHERE r.villa_id = v.id ORDER BY r.id, p.pos LIMIT 1),
 			COALESCE(o.phone, ''), COALESCE((SELECT name FROM wilayah WHERE code = split_part(u.wilayah, '.', 1) || '.' || split_part(u.wilayah, '.', 2)), ''), `+agreementEndsSQL+`
 		FROM villa_units u JOIN villas v ON v.id = u.villa_id LEFT JOIN owners o ON o.id = v.owner_id
@@ -150,11 +178,11 @@ func (v *Villas) GetUnit(ctx context.Context, user User, id int64) (UnitDetail, 
 		return out, err
 	}
 
-	err = v.each(ctx, `SELECT r.id, r.version, r.name, r.kind, COALESCE(r.subkind, ''),
+	err = v.each(ctx, `SELECT r.id, r.version, r.name, r.kind_id, (SELECT name FROM property_options WHERE id = r.kind_id), COALESCE(r.subkind, ''),
 			(SELECT COALESCE(array_agg(p.file_id ORDER BY p.pos), '{}') FROM unit_room_photos p WHERE p.room_id = r.id)
 		FROM unit_rooms r WHERE r.unit_id = $1 ORDER BY r.id`, id, func(rows *sql.Rows) error {
 		r := UnitRoom{Photos: []int64{}}
-		err := rows.Scan(&r.ID, &r.Version, &r.Name, &r.Kind, &r.Subkind, pq.Array(&r.Photos))
+		err := rows.Scan(&r.ID, &r.Version, &r.Name, &r.KindID, &r.Kind, &r.Subkind, pq.Array(&r.Photos))
 		out.RoomList = append(out.RoomList, r)
 		return err
 	})
@@ -174,6 +202,12 @@ func (v *Villas) GetUnit(ctx context.Context, user User, id int64) (UnitDetail, 
 		return out, err
 	}
 	out.Slug = unitSlugs[id]
+	if out.RoomKinds, err = v.RoomKinds(ctx); err != nil {
+		return out, err
+	}
+	if out.ItemChoices, err = v.Facilities(ctx); err != nil {
+		return out, err
+	}
 	if out.Items, err = v.getItems(ctx, id); err != nil {
 		return out, err
 	}
@@ -206,14 +240,17 @@ func (v *Villas) SaveBanner(ctx context.Context, unitID, photo int64) error {
 
 // SaveRoom menyimpan satu ruangan. in.ID kosong berarti ruangan baru.
 func (v *Villas) SaveRoom(ctx context.Context, user User, unitID int64, in UnitRoom) (int64, error) {
-	if errs := in.clean(); len(errs) > 0 {
-		return 0, errs
-	}
 	id := in.ID
 	err := inTx(ctx, v.db, func(tx *sql.Tx) error {
 		villaID, err := lockUnit(ctx, tx, unitID)
 		if err != nil {
 			return err
+		}
+		if in.Kind, err = roomKindName(ctx, tx, unitID, id, in.KindID); err != nil {
+			return err
+		}
+		if errs := in.clean(); len(errs) > 0 {
+			return errs
 		}
 		if id == 0 {
 			var total int
@@ -223,8 +260,8 @@ func (v *Villas) SaveRoom(ctx context.Context, user User, unitID int64, in UnitR
 			if total >= maxUnitRooms {
 				return fieldErrors{"form": "Ruangannya terlalu banyak."}
 			}
-			err = tx.QueryRowContext(ctx, `INSERT INTO unit_rooms (unit_id, name, kind, subkind, updated_by) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-				unitID, in.Name, in.Kind, null(in.Subkind), user.ID).Scan(&id)
+			err = tx.QueryRowContext(ctx, `INSERT INTO unit_rooms (unit_id, name, kind, subkind, updated_by, kind_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+				unitID, in.Name, in.Kind, null(in.Subkind), user.ID, in.KindID).Scan(&id)
 		} else {
 			if in.Kind != bedroom {
 				if err := noBookings(ctx, tx, id, "kind", "Kamar ini punya riwayat booking, jadi kategorinya tetap Kamar Tidur."); err != nil {
@@ -234,8 +271,8 @@ func (v *Villas) SaveRoom(ctx context.Context, user User, unitID int64, in UnitR
 					return err
 				}
 			}
-			err = updateOne(ctx, tx, `UPDATE unit_rooms SET name = $4, kind = $5, subkind = $6, version = version + 1, updated_at = now(), updated_by = $7
-				WHERE unit_id = $1 AND id = $2 AND version = $3`, unitID, id, in.Version, in.Name, in.Kind, null(in.Subkind), user.ID)
+			err = updateOne(ctx, tx, `UPDATE unit_rooms SET name = $4, kind = $5, kind_id = $8, subkind = $6, version = version + 1, updated_at = now(), updated_by = $7
+				WHERE unit_id = $1 AND id = $2 AND version = $3`, unitID, id, in.Version, in.Name, in.Kind, null(in.Subkind), user.ID, in.KindID)
 		}
 		if err != nil {
 			return err

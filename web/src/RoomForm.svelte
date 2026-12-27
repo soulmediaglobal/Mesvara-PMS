@@ -3,7 +3,7 @@
   import { untrack } from 'svelte';
   import PhotoPicker from './PhotoPicker.svelte';
   import PickOrType from './PickOrType.svelte';
-  import { api, page, problem } from './shared.js';
+  import { activeChoices, api, page, problem } from './shared.js';
 
   // room kosong berarti ruangan baru.
   let { property, room, onSaved, onCancel, onReload } = $props();
@@ -14,11 +14,12 @@
 
   let form = $state(untrack(() => ({
     name: room?.name ?? '',
-    kind: room?.kind ?? '',
+    kindId: room?.kindId ?? null,
     subkind: room?.subkind ?? '',
     photos: room ? [...room.photos] : [],
   })));
 
+  let kind = $derived(property.roomKinds.find((k) => k.id === form.kindId)?.name ?? '');
   const content = () => JSON.stringify(form);
   const before = untrack(content);
   let changed = $derived(content() !== before);
@@ -56,7 +57,7 @@
     event.preventDefault();
     if (saving || uploading) return;
     const data = await send(room ? 'PUT' : 'POST', {
-      name: form.name, kind: form.kind, subkind: form.subkind, version: room?.version ?? 0, photos: form.photos,
+      name: form.name, kindId: form.kindId, subkind: form.subkind, version: room?.version ?? 0, photos: form.photos,
     });
     if (data) onSaved(data, 'Ruangan tersimpan.');
   }
@@ -78,18 +79,18 @@
     <div class="grid pair">
       <label class="field">
         <span>Kategori</span>
-        <select bind:value={form.kind} aria-invalid={errors.kind ? 'true' : undefined}>
-          <option value="" disabled>Pilih kategori</option>
-          {#each property.roomKinds as kind (kind)}<option>{kind}</option>{/each}
+        <select bind:value={form.kindId} aria-invalid={errors.kind ? 'true' : undefined}>
+          <option value={null} disabled>Pilih kategori</option>
+          {#each activeChoices(property.roomKinds, room?.kindId) as k (k.id)}<option value={k.id}>{k.label}</option>{/each}
         </select>
         {@render wrong('kind')}
       </label>
-      {#if form.kind === 'Area Lain'}
+      {#if kind === 'Area Lain'}
         <PickOrType label="Subkategori" choices={AREAS} value={form.subkind} empty="Pilih subkategori" otherLabel="Nama subkategori lain" error={errors.subkind} onChange={(value) => (form.subkind = value)} />
       {/if}
       <label class="field">
         <span>Nama ruangan</span>
-        <input bind:value={form.name} maxlength="80" autocomplete="off" disabled={!form.kind} placeholder={form.kind ? `Misalnya ${EXAMPLES[form.kind] ?? form.kind}` : 'Pilih kategori dulu'} aria-invalid={errors.name ? 'true' : undefined} />
+        <input bind:value={form.name} maxlength="80" autocomplete="off" disabled={!kind} placeholder={kind ? `Misalnya ${EXAMPLES[kind] ?? kind}` : 'Pilih kategori dulu'} aria-invalid={errors.name ? 'true' : undefined} />
         {@render wrong('name')}
       </label>
     </div>

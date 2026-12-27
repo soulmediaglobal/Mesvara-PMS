@@ -14,12 +14,6 @@ import (
 	"github.com/lib/pq"
 )
 
-// Pilihan sumber permintaan dari Ray.
-var requestSources = []string{
-	"Instagram Utama Mesvara", "Instagram Fely", "Instagram Agas",
-	"Whatsapp Admin", "Whatsapp Fely", "Whatsapp Agas", "Offline Meeting",
-}
-
 var (
 	errNotFound = errors.New("data tidak ditemukan")
 	errStale    = errors.New("data sudah diubah dari tempat lain")
@@ -47,7 +41,8 @@ type Owner struct {
 
 // RequestForm adalah isian tahap 1, Permintaan pengelolaan.
 type RequestForm struct {
-	Source         string `json:"source"`
+	SourceID       *int64 `json:"sourceId"` // pilihan di Konfigurasi, Pengaturan Property
+	Source         string `json:"source"`   // nama sumbernya, hanya dibaca
 	RequestedOn    string `json:"requestedOn"`
 	OwnerID        *int64 `json:"ownerId"`
 	OwnerName      string `json:"ownerName"`
@@ -126,7 +121,7 @@ type Villas struct{ db *sql.DB }
 func (v *Villas) List(ctx context.Context) ([]VillaRow, error) {
 	rows, err := v.db.QueryContext(ctx, `SELECT v.id, COALESCE(to_char(v.requested_on, `+dateSQL+`), ''), COALESCE(v.name, ''), COALESCE(o.name, ''),
 			ARRAY(SELECT split_part(wilayah, '.', 1) || '.' || split_part(wilayah, '.', 2) AS code FROM villa_units WHERE villa_id = v.id AND wilayah LIKE '%.%' GROUP BY code ORDER BY min(pos)), s.stage,
-			(SELECT COALESCE(string_agg(kind, ', ' ORDER BY pos), '') FROM (SELECT kind, min(pos) AS pos FROM villa_units WHERE villa_id = v.id AND kind IS NOT NULL GROUP BY kind) k),
+			(SELECT COALESCE(string_agg(name, ', ' ORDER BY pos), '') FROM (SELECT p.name, min(u.pos) AS pos FROM villa_units u JOIN property_options p ON p.id = u.kind_id WHERE u.villa_id = v.id GROUP BY p.id) k),
 			(SELECT count(*) FROM villa_units WHERE villa_id = v.id), (SELECT CASE WHEN bool_and(rooms IS NOT NULL) THEN sum(rooms) ELSE 0 END FROM villa_units WHERE villa_id = v.id),
 			COALESCE(to_char(v.operational_on, `+dateSQL+`), '')
 		FROM villas v
@@ -152,13 +147,14 @@ func (v *Villas) Get(ctx context.Context, id int64) (Villa, error) {
 	out := Villa{ID: id, Stages: []Stage{}, OwnerVillas: []string{}}
 	f := &out.Form
 	err := v.db.QueryRowContext(ctx, `SELECT v.version, v.updated_at, u.username,
-			COALESCE(v.source, ''), COALESCE(to_char(v.requested_on, `+dateSQL+`), ''),
+			v.source_id, COALESCE(src.name, v.source, ''), COALESCE(to_char(v.requested_on, `+dateSQL+`), ''),
 			v.owner_id, COALESCE(o.name, ''), COALESCE(o.phone, ''), COALESCE(o.email, ''), COALESCE(o.address, ''),
 			v.manager_same, COALESCE(v.manager_name, ''), COALESCE(v.manager_phone, ''), COALESCE(v.manager_email, ''), COALESCE(v.manager_address, ''),
 			COALESCE(to_char(v.operational_on, `+dateSQL+`), ''), v.running, v.absent
 		FROM villas v JOIN users u ON u.id = v.updated_by LEFT JOIN owners o ON o.id = v.owner_id
+			LEFT JOIN property_options src ON src.id = v.source_id
 		WHERE v.id = $1`, id).
-		Scan(&out.Version, &out.UpdatedAt, &out.UpdatedBy, &f.Source, &f.RequestedOn,
+		Scan(&out.Version, &out.UpdatedAt, &out.UpdatedBy, &f.SourceID, &f.Source, &f.RequestedOn,
 			&f.OwnerID, &f.OwnerName, &f.OwnerPhone, &f.OwnerEmail, &f.OwnerAddress,
 			&f.ManagerSame, &f.ManagerName, &f.ManagerPhone, &f.ManagerEmail, &f.ManagerAddress,
 			&out.OperationalOn, &f.Running, pq.Array(&out.Absent))
@@ -253,6 +249,9 @@ func (v *Villas) Save(ctx context.Context, user User, id int64, f RequestForm, o
 				return fieldErrors{"running": "Masih ada data yang ditandai \"Belum ada\". Lengkapi dulu sebelum diganti jadi property baru."}
 			}
 		}
+		if err := checkSource(ctx, tx, id, f.SourceID); err != nil {
+			return err
+		}
 		if opt.Advance || stage > 1 {
 			if errs := f.missing(); len(errs) > 0 {
 				return errs
@@ -267,10 +266,10 @@ func (v *Villas) Save(ctx context.Context, user User, id int64, f RequestForm, o
 		if f.ManagerSame { // dibaca dari data pemilik, jadi tidak disalin
 			managerName, managerPhone, managerEmail, managerAddress = "", "", "", ""
 		}
-		args := []any{null(unitNames(f.Units)), null(f.Source), null(f.RequestedOn), ownerID,
+		args := []any{null(unitNames(f.Units)), f.SourceID, null(f.RequestedOn), ownerID,
 			f.ManagerSame, null(managerName), null(managerPhone), null(managerEmail), null(managerAddress), f.Running, user.ID}
 		if id == 0 {
-			if err := tx.QueryRowContext(ctx, `INSERT INTO villas (name, source, requested_on, owner_id,
+			if err := tx.QueryRowContext(ctx, `INSERT INTO villas (name, source_id, requested_on, owner_id,
 					manager_same, manager_name, manager_phone, manager_email, manager_address, running, updated_by, created_by)
 				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11) RETURNING id`, args...).Scan(&id); err != nil {
 				return err
@@ -278,7 +277,7 @@ func (v *Villas) Save(ctx context.Context, user User, id int64, f RequestForm, o
 			if _, err := tx.ExecContext(ctx, `INSERT INTO villa_stages (villa_id, stage, started_by) VALUES ($1, 1, $2)`, id, user.ID); err != nil {
 				return err
 			}
-		} else if _, err := tx.ExecContext(ctx, `UPDATE villas SET name = $1, source = $2,
+		} else if _, err := tx.ExecContext(ctx, `UPDATE villas SET name = $1, source_id = $2,
 				requested_on = $3, owner_id = $4, manager_same = $5, manager_name = $6, manager_phone = $7, manager_email = $8,
 				manager_address = $9, running = $10, updated_by = $11, updated_at = now(), version = version + 1 WHERE id = $12`, append(args, id)...); err != nil {
 			return err
@@ -472,8 +471,8 @@ func (f *RequestForm) clean(now time.Time) fieldErrors {
 		value *string
 		max   int
 	}{
-		"source": {&f.Source, 50}, "requestedOn": {&f.RequestedOn, 10},
-		"ownerName": {&f.OwnerName, 120}, "ownerPhone": {&f.OwnerPhone, 40}, "ownerEmail": {&f.OwnerEmail, 254}, "ownerAddress": {&f.OwnerAddress, 500},
+		"requestedOn": {&f.RequestedOn, 10},
+		"ownerName":   {&f.OwnerName, 120}, "ownerPhone": {&f.OwnerPhone, 40}, "ownerEmail": {&f.OwnerEmail, 254}, "ownerAddress": {&f.OwnerAddress, 500},
 		"managerName": {&f.ManagerName, 120}, "managerPhone": {&f.ManagerPhone, 40}, "managerEmail": {&f.ManagerEmail, 254}, "managerAddress": {&f.ManagerAddress, 500},
 	} {
 		*limit.value = strings.TrimSpace(*limit.value)
@@ -490,9 +489,6 @@ func (f *RequestForm) clean(now time.Time) fieldErrors {
 	cleanUnits(f.Units, errs)
 	if unitNames(f.Units) == "" && f.OwnerName == "" {
 		errs["units.0.name"] = "Isi nama property atau nama pemilik dulu, supaya datanya bisa dikenali."
-	}
-	if f.Source != "" && !slices.Contains(requestSources, f.Source) {
-		errs["source"] = "Pilih salah satu sumber."
 	}
 	for key, phone := range map[string]*string{"ownerPhone": &f.OwnerPhone, "managerPhone": &f.ManagerPhone} {
 		normal, ok := normalizePhone(*phone)
@@ -528,7 +524,7 @@ func (f RequestForm) missing() fieldErrors {
 			errs[key] = "Wajib diisi sebelum lanjut."
 		}
 	}
-	need("source", f.Source != "")
+	need("sourceId", f.SourceID != nil)
 	need("requestedOn", f.RequestedOn != "")
 	need("ownerName", f.OwnerName != "")
 	need("ownerPhone", f.OwnerPhone != "")

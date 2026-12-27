@@ -16,9 +16,9 @@ func TestProfileDataProperty(t *testing.T) {
 	if place["address"] != "Jl. Mawar 1" || place["rooms"] != 3.0 || p["info"].(obj)["capacity"] != nil {
 		t.Fatalf("awal: %v", p)
 	}
-	place["address"], place["kind"] = "Jl. Melati 2", "Resort"
+	place["address"], place["kindId"] = "Jl. Melati 2", 10
 	info := obj{"capacity": 8, "checkIn": "14:00", "checkOut": "12:00", "deposit": 500000, "rules": " Tidak merokok\nTenang ", "adminPhone": "0812 1111 2222",
-		"electricMeter": "1234 5678-901", "electricName": " Budi Santoso ", "internetProvider": " IndiHome ", "internetNumber": " AB-1234 ", "wifiName": "Villa Senja", "wifiPassword": "Rahasia <&> 1"}
+		"electricMeter": "1234 5678-901", "electricName": " Budi Santoso ", "internetVendorId": 1, "internetNumber": " AB-1234 ", "wifiName": "Villa Senja", "wifiPassword": "Rahasia <&> 1"}
 	body := func(place, info obj, p obj) obj {
 		return obj{"place": place, "info": info, "version": p["version"], "villaVersion": p["profile"].(obj)["villaVersion"]}
 	}
@@ -40,7 +40,7 @@ func TestProfileDataProperty(t *testing.T) {
 	for key, change := range map[string][2]obj{
 		"capacity": {{}, {"capacity": 0}}, "deposit": {{}, {"deposit": -1}}, "checkIn": {{}, {"checkIn": "25:00"}}, "adminPhone": {{}, {"adminPhone": "12"}},
 		"electricMeter": {{}, {"electricMeter": "12a"}}, "wifiPassword": {{}, {"wifiPassword": strings.Repeat("x", 101)}},
-		"address": {{"address": ""}, {}}, "mapUrl": {{"mapUrl": "javascript://x.y/%0aalert(1)"}, {}}, "wilayah": {{"wilayah": "34.04"}, {}}, "rooms": {{"rooms": nil}, {}}, "kind": {{"kind": "Istana"}, {}},
+		"address": {{"address": ""}, {}}, "mapUrl": {{"mapUrl": "javascript://x.y/%0aalert(1)"}, {}}, "wilayah": {{"wilayah": "34.04"}, {}}, "rooms": {{"rooms": nil}, {}}, "kind": {{"kindId": 999999}, {}},
 	} {
 		pl := obj{}
 		for k, v := range place {
@@ -59,7 +59,7 @@ func TestProfileDataProperty(t *testing.T) {
 	if u := form["units"].([]any)[0].(obj); u["address"] != "Jl. Melati 2" || u["name"] != "Villa Senja" {
 		t.Fatalf("pendaftaran: %v", u)
 	}
-	form["units"] = []obj{{"name": "Pengganti", "kind": "Villa", "rooms": 1}}
+	form["units"] = []obj{{"name": "Pengganti", "kindId": 8, "rooms": 1}}
 	if code, _ := do("PUT", pathOf(v), obj{"form": form, "version": v["version"]}); code != 422 {
 		t.Fatalf("hapus property: %d", code)
 	}
@@ -76,7 +76,7 @@ func TestProfileOrang(t *testing.T) {
 	// Pemilik yang sama punya pendaftaran lain, dan ada pemilik lain.
 	_, list := do("GET", "/api/villa", nil)
 	_, v := do("GET", "/api/villa/"+jsonNum(list["villas"].([]any)[0].(obj)["id"]), nil)
-	_, second := do("POST", "/api/villa", obj{"form": fullForm(obj{"ownerId": v["form"].(obj)["ownerId"], "units": []obj{{"name": "Villa Kedua", "kind": "Villa", "rooms": 1}}})})
+	_, second := do("POST", "/api/villa", obj{"form": fullForm(obj{"ownerId": v["form"].(obj)["ownerId"], "units": []obj{{"name": "Villa Kedua", "kindId": 8, "rooms": 1}}})})
 	do("POST", "/api/villa", obj{"form": fullForm(obj{"ownerName": "Sari", "ownerPhone": "0813 0000 0000"})})
 
 	_, out := do("GET", path, nil)
@@ -203,7 +203,7 @@ func TestProfileListing(t *testing.T) {
 	if code, out := do("DELETE", room, obj{"version": 1}); code != 422 {
 		t.Fatalf("hapus kamar: %d %v", code, out)
 	}
-	if code, out := do("PUT", room, obj{"name": "Dapur", "kind": "Ruang Tamu", "version": 1}); code != 422 || out["fields"].(obj)["kind"] == nil {
+	if code, out := do("PUT", room, obj{"name": "Dapur", "kindId": 15, "version": 1}); code != 422 || out["fields"].(obj)["kind"] == nil {
 		t.Fatalf("ganti jenis: %d %v", code, out)
 	}
 	second := list(out)[1].(obj)

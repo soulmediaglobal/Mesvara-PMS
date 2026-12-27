@@ -83,7 +83,7 @@ func TestBookingBentrok(t *testing.T) {
 	if code, _ := do("PUT", room, obj{"name": "Kamar 1", "kind": "Dapur", "version": 1}); code != 422 {
 		t.Fatalf("ganti jenis kamar: %d", code)
 	}
-	if code, _ := do("PUT", room, obj{"name": "Kamar Utama", "kind": "Kamar Tidur", "version": 1}); code != 200 {
+	if code, _ := do("PUT", room, obj{"name": "Kamar Utama", "kindId": 14, "version": 1}); code != 200 {
 		t.Fatalf("ganti nama kamar: %d", code)
 	}
 }

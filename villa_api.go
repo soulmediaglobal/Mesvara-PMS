@@ -83,8 +83,23 @@ func (s *server) options(w http.ResponseWriter, r *http.Request, _ User) {
 		serverError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"sources": requestSources, "wilayah": wilayah, "people": people, "owners": owners,
-		"banks": banks, "otas": listingOTAs, "accounts": accounts, "facilities": facilities, "kinds": propertyKinds})
+	sources, err := s.villas().RequestSources(r.Context())
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	providers, err := s.villas().Providers(r.Context())
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	kinds, err := s.villas().PropertyKinds(r.Context())
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sources": sources, "wilayah": wilayah, "people": people, "owners": owners,
+		"banks": banks, "otas": listingOTAs, "accounts": accounts, "facilities": facilities, "kinds": kinds, "providers": providers})
 }
 
 func (s *server) listVillas(w http.ResponseWriter, r *http.Request, _ User) {

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -11,28 +12,22 @@ import (
 	"github.com/lib/pq"
 )
 
-// Pilihan awal fasilitas. Staf bisa menambah sendiri.
-var facilities = []string{
-	"Kamar mandi dalam", "Kamar mandi luar", "Kolam renang", "Dapur", "Ruang tamu", "AC", "Air panas", "WiFi", "TV", "Taman", "Parkir mobil",
-}
-
-// Pilihan jenis property dari Ray. Kalau berubah, aturan kolom kind di villa_units juga harus diubah.
-var propertyKinds = []string{"Villa", "Cottage", "Resort", "Guesthouse", "Coliving", "Apartemen"}
-
 // Unit adalah satu property di dalam pendaftaran.
 type Unit struct {
-	ID         *int64   `json:"id"`
-	Name       string   `json:"name"`
-	Wilayah    string   `json:"wilayah"` // kode provinsi sampai kelurahan, kodeposnya ikut dari sini
-	Address    string   `json:"address"`
-	MapURL     string   `json:"mapUrl"`
-	Kind       string   `json:"kind"` // jenis property
-	Rooms      *int64   `json:"rooms"`
-	Facilities []string `json:"facilities"`
+	ID          *int64   `json:"id"`
+	Name        string   `json:"name"`
+	Wilayah     string   `json:"wilayah"` // kode provinsi sampai kelurahan, kodeposnya ikut dari sini
+	Address     string   `json:"address"`
+	MapURL      string   `json:"mapUrl"`
+	KindID      *int64   `json:"kindId"` // jenis property, pilihannya di Konfigurasi, Pengaturan Property
+	Kind        string   `json:"kind"`   // nama jenisnya, hanya dibaca
+	Rooms       *int64   `json:"rooms"`
+	FacilityIDs []int64  `json:"facilityIds"` // fasilitas dan barang yang dicentang, pilihannya di Konfigurasi
+	Facilities  []string `json:"facilities"`  // catatan lama yang tidak ada di daftar. Hanya bisa dilepas
 }
 
 func (u Unit) empty() bool {
-	return u.Name == "" && u.Wilayah == "" && u.Address == "" && u.MapURL == "" && u.Kind == "" && u.Rooms == nil && len(u.Facilities) == 0
+	return u.Name == "" && u.Wilayah == "" && u.Address == "" && u.MapURL == "" && u.KindID == nil && u.Rooms == nil && len(u.FacilityIDs) == 0 && len(u.Facilities) == 0
 }
 
 func cleanUnits(units []Unit, errs fieldErrors) {
@@ -58,28 +53,14 @@ func cleanUnits(units []Unit, errs fieldErrors) {
 				u.MapURL = link
 			}
 		}
-		if u.Kind != "" && !slices.Contains(propertyKinds, u.Kind) {
-			errs[key+"kind"] = "Pilih salah satu jenis."
-		}
 		if u.Rooms != nil && (*u.Rooms < 1 || *u.Rooms > 500) {
 			errs[key+"rooms"] = "Jumlah kamar belum benar."
 		}
-		list := []string{}
-		for _, f := range u.Facilities {
-			f = strings.Join(strings.Fields(f), " ")
-			same := func(x string) bool { return strings.EqualFold(x, f) }
-			if n := slices.IndexFunc(facilities, same); n >= 0 {
-				f = facilities[n]
-			}
-			if f == "" || slices.ContainsFunc(list, same) {
-				continue
-			}
-			list = append(list, f)
-			if utf8.RuneCountInString(f) > 60 || strings.ContainsRune(f, 0) || len(list) > maxRows {
-				errs[key+"facilities"] = "Fasilitas terlalu panjang atau terlalu banyak."
-			}
+		slices.Sort(u.FacilityIDs)
+		u.FacilityIDs = slices.Compact(u.FacilityIDs)
+		if len(u.FacilityIDs) > maxRows || len(u.Facilities) > maxRows {
+			errs[key+"facilities"] = "Fasilitas terlalu banyak."
 		}
-		u.Facilities = list
 	}
 }
 
@@ -100,7 +81,7 @@ func missingUnits(units []Unit, errs fieldErrors) {
 		need("wilayah", strings.Count(u.Wilayah, ".") == 3)
 		need("address", u.Address != "")
 		need("mapUrl", u.MapURL != "")
-		need("kind", u.Kind != "")
+		need("kind", u.KindID != nil)
 		need("rooms", u.Rooms != nil)
 	}
 	if filled == 0 {
@@ -144,33 +125,88 @@ func saveUnits(ctx context.Context, tx *sql.Tx, villaID int64, units []Unit) err
 		return err
 	}
 	for pos, u := range units {
-		var err error
+		ok, err := checkKind(ctx, tx, u.ID, u.KindID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return fieldErrors{fmt.Sprintf("units.%d.kind", pos): badKind}
+		}
+		unitID := u.ID
 		switch {
 		case u.ID != nil && u.empty():
 			_, err = tx.ExecContext(ctx, `DELETE FROM villa_units WHERE villa_id = $1 AND id = $2`, villaID, *u.ID)
+			unitID = nil
 		case u.ID != nil:
-			err = updateOne(ctx, tx, `UPDATE villa_units SET pos = $2, name = $3, rooms = $4, facilities = $5, kind = $6,
+			err = updateOne(ctx, tx, `UPDATE villa_units SET pos = $2, name = $3, rooms = $4, facilities = ARRAY(SELECT f FROM unnest(facilities) f WHERE f = ANY($5)), kind_id = $6,
 				wilayah = $7, address = $8, map_url = $9 WHERE villa_id = $1 AND id = $10`,
-				villaID, pos, null(u.Name), u.Rooms, pq.Array(u.Facilities), null(u.Kind), null(u.Wilayah), null(u.Address), null(u.MapURL), *u.ID)
+				villaID, pos, null(u.Name), u.Rooms, pq.Array(u.Facilities), u.KindID, null(u.Wilayah), null(u.Address), null(u.MapURL), *u.ID)
 		case !u.empty():
-			_, err = tx.ExecContext(ctx, `INSERT INTO villa_units (villa_id, pos, name, rooms, facilities, kind, wilayah, address, map_url)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-				villaID, pos, null(u.Name), u.Rooms, pq.Array(u.Facilities), null(u.Kind), null(u.Wilayah), null(u.Address), null(u.MapURL))
+			unitID = new(int64)
+			err = tx.QueryRowContext(ctx, `INSERT INTO villa_units (villa_id, pos, name, rooms, kind_id, wilayah, address, map_url)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+				villaID, pos, null(u.Name), u.Rooms, u.KindID, null(u.Wilayah), null(u.Address), null(u.MapURL)).Scan(unitID)
 		}
 		if err != nil {
 			return err
+		}
+		if unitID == nil {
+			continue
+		}
+		if ok, err = saveFacilities(ctx, tx, *unitID, u.FacilityIDs); err != nil {
+			return err
+		}
+		if !ok {
+			return fieldErrors{fmt.Sprintf("units.%d.facilities", pos): "Ada fasilitas atau barang yang sudah dinonaktifkan atau dihapus di Konfigurasi. Muat ulang halaman ini."}
 		}
 	}
 	return nil
 }
 
+const badKind = "Jenis ini sudah dinonaktifkan atau dihapus di Konfigurasi. Pilih yang lain."
+
+// checkKind memastikan jenis yang dipilih ada dan aktif. Yang nonaktif hanya boleh untuk property yang memang sudah memakainya.
+// Barisnya dikunci supaya tidak terhapus sebelum property-nya tersimpan.
+func checkKind(ctx context.Context, tx *sql.Tx, unitID, kindID *int64) (ok bool, err error) {
+	if kindID == nil {
+		return true, nil
+	}
+	err = tx.QueryRowContext(ctx, `SELECT active OR EXISTS (SELECT 1 FROM villa_units WHERE id = $2 AND kind_id = $1)
+		FROM property_options WHERE id = $1 AND list = 'jenis' FOR KEY SHARE`, *kindID, unitID).Scan(&ok)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return ok, err
+}
+
+// PropertyKind adalah satu pilihan jenis di Pendaftaran Property dan Profile.
+type PropertyKind struct {
+	ID     int64  `json:"id"`
+	Name   string `json:"name"`
+	Active bool   `json:"active"`
+}
+
+// PropertyKinds berisi jenis yang aktif, ditambah yang nonaktif tapi masih dipakai property. Urutannya sama dengan di Konfigurasi.
+func (v *Villas) PropertyKinds(ctx context.Context) ([]PropertyKind, error) {
+	list := []PropertyKind{}
+	err := v.each(ctx, `SELECT id, name, active FROM property_options o
+		WHERE list = 'jenis' AND id > $1 AND (active OR EXISTS (SELECT 1 FROM villa_units WHERE kind_id = o.id)) ORDER BY id`, 0, func(rows *sql.Rows) error {
+		var k PropertyKind
+		err := rows.Scan(&k.ID, &k.Name, &k.Active)
+		list = append(list, k)
+		return err
+	})
+	return list, err
+}
+
 func (v *Villas) getUnits(ctx context.Context, id int64) ([]Unit, error) {
 	units := []Unit{}
-	err := v.each(ctx, `SELECT id, COALESCE(name, ''), COALESCE(kind, ''), rooms, facilities,
-			COALESCE(wilayah, ''), COALESCE(address, ''), COALESCE(map_url, '') FROM villa_units WHERE villa_id = $1 ORDER BY pos, id`, id,
+	err := v.each(ctx, `SELECT id, COALESCE(name, ''), kind_id, COALESCE((SELECT name FROM property_options WHERE id = u.kind_id), ''), rooms, facilities,
+			ARRAY(SELECT option_id FROM unit_facilities WHERE unit_id = u.id ORDER BY option_id),
+			COALESCE(wilayah, ''), COALESCE(address, ''), COALESCE(map_url, '') FROM villa_units u WHERE villa_id = $1 ORDER BY pos, id`, id,
 		func(rows *sql.Rows) error {
 			var u Unit
-			err := rows.Scan(&u.ID, &u.Name, &u.Kind, &u.Rooms, pq.Array(&u.Facilities), &u.Wilayah, &u.Address, &u.MapURL)
+			err := rows.Scan(&u.ID, &u.Name, &u.KindID, &u.Kind, &u.Rooms, pq.Array(&u.Facilities), pq.Array(&u.FacilityIDs), &u.Wilayah, &u.Address, &u.MapURL)
 			units = append(units, u)
 			return err
 		})
@@ -196,7 +232,7 @@ func (v *Villas) ListUnits(ctx context.Context) ([]UnitRow, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := v.db.QueryContext(ctx, `SELECT u.id, u.name, COALESCE(u.kind, ''), u.rooms, COALESCE(o.name, ''), to_char(v.operational_on, `+dateSQL+`), v.id, `+agreementEndsSQL+`
+	rows, err := v.db.QueryContext(ctx, `SELECT u.id, u.name, COALESCE((SELECT name FROM property_options WHERE id = u.kind_id), ''), u.rooms, COALESCE(o.name, ''), to_char(v.operational_on, `+dateSQL+`), v.id, `+agreementEndsSQL+`
 		FROM villa_units u
 		JOIN villas v ON v.id = u.villa_id
 		LEFT JOIN owners o ON o.id = v.owner_id
@@ -218,18 +254,41 @@ func (v *Villas) ListUnits(ctx context.Context) ([]UnitRow, error) {
 	return list, rows.Err()
 }
 
-// Facilities mengembalikan pilihan awal, lalu tambahan staf yang masih dipakai.
-func (v *Villas) Facilities(ctx context.Context) ([]string, error) {
-	var used []string
-	if err := v.db.QueryRowContext(ctx, `SELECT COALESCE(array_agg(DISTINCT f ORDER BY f), '{}')
-		FROM villa_units, unnest(facilities) f`).Scan(pq.Array(&used)); err != nil {
-		return nil, err
+// saveFacilities menyimpan fasilitas dan barang yang dicentang. Yang nonaktif hanya boleh untuk property yang memang sudah memakainya.
+// Pilihannya dikunci supaya tidak terhapus sebelum property-nya tersimpan.
+func saveFacilities(ctx context.Context, tx *sql.Tx, unitID int64, ids []int64) (ok bool, err error) {
+	var known int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT 1 FROM property_options o WHERE id = ANY($1) AND list = ANY($2)
+		AND (active OR EXISTS (SELECT 1 FROM unit_facilities WHERE unit_id = $3 AND option_id = o.id)) FOR KEY SHARE) x`, pq.Array(ids), pq.Array(facilityKinds), unitID).Scan(&known); err != nil {
+		return false, err
 	}
-	list := slices.Clone(facilities)
-	for _, f := range used {
-		if !slices.ContainsFunc(list, func(x string) bool { return strings.EqualFold(x, f) }) {
-			list = append(list, f)
-		}
+	if known != len(ids) {
+		return false, nil
 	}
-	return list, nil
+	if _, err := tx.ExecContext(ctx, `DELETE FROM unit_facilities WHERE unit_id = $1 AND option_id <> ALL($2)`, unitID, pq.Array(ids)); err != nil {
+		return false, err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO unit_facilities (unit_id, option_id) SELECT $1, unnest($2::bigint[]) ON CONFLICT DO NOTHING`, unitID, pq.Array(ids))
+	return true, err
+}
+
+// FacilityOption adalah satu pilihan centang di Pendaftaran Property, dan pilihan barang di tab Ruangan dan Fasilitas. Kind berisi fasilitas atau barang.
+type FacilityOption struct {
+	ID     int64  `json:"id"`
+	Kind   string `json:"kind"`
+	Name   string `json:"name"`
+	Active bool   `json:"active"`
+}
+
+// Facilities berisi fasilitas dan barang yang aktif, ditambah yang nonaktif tapi masih dipakai property. Urutannya sama dengan di Konfigurasi.
+func (v *Villas) Facilities(ctx context.Context) ([]FacilityOption, error) {
+	list := []FacilityOption{}
+	err := v.each(ctx, `SELECT id, list, name, active FROM property_options o WHERE list IN ('fasilitas', 'barang') AND id > $1
+		AND (active OR EXISTS (SELECT 1 FROM unit_facilities WHERE option_id = o.id) OR EXISTS (SELECT 1 FROM unit_items WHERE option_id = o.id)) ORDER BY id`, 0, func(rows *sql.Rows) error {
+		var f FacilityOption
+		err := rows.Scan(&f.ID, &f.Kind, &f.Name, &f.Active)
+		list = append(list, f)
+		return err
+	})
+	return list, err
 }

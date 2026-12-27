@@ -2,10 +2,7 @@ package main
 
 import (
 	"net/http/httptest"
-	"os"
-	"regexp"
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -54,20 +51,9 @@ func TestPengaturanProperty(t *testing.T) {
 		return obj{"list": "sumber", "version": version, "source": obj{"mode": "offline", "name": name}}
 	}
 
-	// Isi awal harus sama dengan yang dipakai form sekarang.
-	fromPage := func(file, name string) []string {
-		b, err := os.ReadFile("web/src/" + file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		m := regexp.MustCompile(`const ` + name + ` = \[(.*?)\];`).FindStringSubmatch(string(b))
-		if m == nil {
-			t.Fatalf("%s tidak ada di %s", name, file)
-		}
-		return strings.Split(strings.ReplaceAll(m[1], "'", ""), ", ")
-	}
-	for list, want := range map[string][]string{"sumber": requestSources, "jenis": propertyKinds, "ruangan": roomKinds, "ota": listingOTAs,
-		"barang": fromPage("ItemList.svelte", "CHOICES")} {
+	// Isi awal. OTA harus sama dengan yang dipakai form sekarang, karena belum tersambung.
+	for list, want := range map[string][]string{"sumber": {"Instagram Utama Mesvara", "Instagram Fely", "Instagram Agas", "Whatsapp Admin", "Whatsapp Fely", "Whatsapp Agas", "Offline Meeting"}, "jenis": {"Villa", "Cottage", "Resort", "Guesthouse", "Coliving", "Apartemen"}, "ruangan": {"Kamar Tidur", "Ruang Tamu", "Kamar Mandi", "Ruang Makan", "Luar Ruangan", "Ruang Hiburan", "Area Lain"}, "ota": listingOTAs,
+		"barang": {"AC", "TV", "Kulkas", "Setrika", "Dispenser", "Water Heater", "Mesin Cuci", "Kipas Angin", "Rice Cooker", "Microwave", "Kompor", "Hair Dryer"}} {
 		if got := names(list); !slices.Equal(got, want) {
 			t.Errorf("%s: %v, di kode %v", list, got, want)
 		}
@@ -119,9 +105,9 @@ func TestPengaturanProperty(t *testing.T) {
 	if slices.Contains(names("sumber"), "Referensi pemilik") {
 		t.Fatal("belum terhapus")
 	}
-	// Langkah 1: form pendaftaran belum terpengaruh.
-	if _, o := do("GET", "/api/pilihan", nil); len(o["sources"].([]any)) != len(requestSources) || len(o["otas"].([]any)) != len(listingOTAs) {
-		t.Fatalf("form ikut berubah: %v", o["sources"])
+	// Form lain belum terpengaruh: Airbnb sudah nonaktif di sini, tapi masih bisa dipilih di sana.
+	if _, o := do("GET", "/api/pilihan", nil); len(o["otas"].([]any)) != len(listingOTAs) {
+		t.Fatalf("form ikut berubah: %v", o["otas"])
 	}
 }
 

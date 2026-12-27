@@ -3,36 +3,28 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"net/http"
-	"strings"
-	"unicode/utf8"
 )
 
 const maxUnitItems = 500
 
 // UnitItem adalah satu barang di daftar fasilitas property. RoomID kosong berarti bisa dipakai di mana saja.
 type UnitItem struct {
-	ID      int64  `json:"id"`
-	Version int    `json:"version"`
-	Name    string `json:"name"`
-	Brand   string `json:"brand"`
-	Qty     int64  `json:"qty"`
-	RoomID  *int64 `json:"roomId"`
+	ID       int64  `json:"id"`
+	Version  int    `json:"version"`
+	OptionID *int64 `json:"optionId"` // barang di Konfigurasi. Kosong hanya untuk barang lama yang tidak ada di daftar
+	Name     string `json:"name"`     // hanya dibaca
+	Brand    string `json:"brand"`
+	Qty      int64  `json:"qty"`
+	RoomID   *int64 `json:"roomId"`
 }
 
 func (i *UnitItem) clean() fieldErrors {
 	errs := fieldErrors{}
-	for key, field := range map[string]struct {
-		value *string
-		max   int
-	}{"name": {&i.Name, 60}, "brand": {&i.Brand, 120}} {
-		*field.value = strings.Join(strings.Fields(*field.value), " ")
-		if utf8.RuneCountInString(*field.value) > field.max || strings.ContainsRune(*field.value, 0) {
-			errs[key] = "Isian terlalu panjang atau berisi karakter yang tidak dikenal."
-		}
-	}
-	if i.Name == "" {
-		errs["name"] = "Pilih fasilitasnya."
+	cleanText(errs, "brand", &i.Brand, 120)
+	if i.OptionID == nil && i.ID == 0 {
+		errs["optionId"] = "Pilih fasilitasnya."
 	}
 	if i.Qty < 1 || i.Qty > 999 {
 		errs["qty"] = "Isi jumlah 1 sampai 999."
@@ -42,9 +34,10 @@ func (i *UnitItem) clean() fieldErrors {
 
 func (v *Villas) getItems(ctx context.Context, unitID int64) ([]UnitItem, error) {
 	list := []UnitItem{}
-	err := v.each(ctx, `SELECT id, version, name, COALESCE(brand, ''), qty, room_id FROM unit_items WHERE unit_id = $1 ORDER BY lower(name), id`, unitID, func(rows *sql.Rows) error {
+	err := v.each(ctx, `SELECT i.id, i.version, i.option_id, COALESCE(o.name, i.name) AS shown, COALESCE(i.brand, ''), i.qty, i.room_id
+		FROM unit_items i LEFT JOIN property_options o ON o.id = i.option_id WHERE i.unit_id = $1 ORDER BY lower(COALESCE(o.name, i.name)), i.id`, unitID, func(rows *sql.Rows) error {
 		var i UnitItem
-		err := rows.Scan(&i.ID, &i.Version, &i.Name, &i.Brand, &i.Qty, &i.RoomID)
+		err := rows.Scan(&i.ID, &i.Version, &i.OptionID, &i.Name, &i.Brand, &i.Qty, &i.RoomID)
 		list = append(list, i)
 		return err
 	})
@@ -69,9 +62,13 @@ func (v *Villas) SaveItem(ctx context.Context, user User, unitID int64, in UnitI
 				return errStale
 			}
 		}
+		name, err := itemName(ctx, tx, unitID, in)
+		if err != nil {
+			return err
+		}
 		if in.ID != 0 {
-			return updateOne(ctx, tx, `UPDATE unit_items SET name = $4, brand = $5, qty = $6, room_id = $7, version = version + 1, updated_at = now(), updated_by = $8
-				WHERE unit_id = $1 AND id = $2 AND version = $3`, unitID, in.ID, in.Version, in.Name, null(in.Brand), in.Qty, in.RoomID, user.ID)
+			return updateOne(ctx, tx, `UPDATE unit_items SET name = $4, option_id = $9, brand = $5, qty = $6, room_id = $7, version = version + 1, updated_at = now(), updated_by = $8
+				WHERE unit_id = $1 AND id = $2 AND version = $3`, unitID, in.ID, in.Version, name, null(in.Brand), in.Qty, in.RoomID, user.ID, in.OptionID)
 		}
 		var total int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM unit_items WHERE unit_id = $1`, unitID).Scan(&total); err != nil {
@@ -80,10 +77,28 @@ func (v *Villas) SaveItem(ctx context.Context, user User, unitID int64, in UnitI
 		if total >= maxUnitItems {
 			return fieldErrors{"form": "Fasilitasnya terlalu banyak."}
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO unit_items (unit_id, room_id, name, brand, qty, updated_by) VALUES ($1, $2, $3, $4, $5, $6)`,
-			unitID, in.RoomID, in.Name, null(in.Brand), in.Qty, user.ID)
+		_, err = tx.ExecContext(ctx, `INSERT INTO unit_items (unit_id, room_id, name, brand, qty, updated_by, option_id) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+			unitID, in.RoomID, name, null(in.Brand), in.Qty, user.ID, in.OptionID)
 		return err
 	})
+}
+
+// itemName memastikan barang yang dipilih ada dan aktif, lalu mengembalikan namanya. Yang nonaktif, atau barang lama tanpa pilihan,
+// hanya boleh untuk baris yang memang sudah begitu. Pilihannya dikunci supaya tidak terhapus sebelum barangnya tersimpan.
+func itemName(ctx context.Context, tx *sql.Tx, unitID int64, in UnitItem) (name string, err error) {
+	if in.OptionID == nil {
+		err = tx.QueryRowContext(ctx, `SELECT name FROM unit_items WHERE unit_id = $1 AND id = $2 AND option_id IS NULL`, unitID, in.ID).Scan(&name)
+	} else {
+		err = tx.QueryRowContext(ctx, `SELECT name FROM property_options WHERE id = $1 AND (active AND list = 'barang'
+			OR EXISTS (SELECT 1 FROM unit_items WHERE unit_id = $2 AND id = $3 AND option_id = $1)) FOR KEY SHARE`, *in.OptionID, unitID, in.ID).Scan(&name)
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return name, err
+	}
+	if in.OptionID == nil {
+		return "", fieldErrors{"optionId": "Pilih fasilitasnya."}
+	}
+	return "", fieldErrors{"optionId": "Barang ini sudah dinonaktifkan atau dihapus di Konfigurasi. Pilih yang lain."}
 }
 
 func (v *Villas) DeleteItem(ctx context.Context, unitID, id int64, version int) error {

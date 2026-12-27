@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"net/http"
 	"slices"
 )
@@ -12,21 +13,23 @@ type OptionList struct {
 	Key   string `json:"key"`
 	Label string `json:"label"`
 	Used  string `json:"used"` // dipakai di mana
+	// Linked: form di atas sudah mengambil pilihannya dari sini, bukan dari daftar di kode.
+	Linked bool `json:"linked"`
 }
 
 var optionLists = []OptionList{
-	{"sumber", "Sumber permintaan", "Pendaftaran Property, tahap 1"},
-	{"jenis", "Jenis property", "Pendaftaran Property dan Profile"},
-	{"ruangan", "Kategori ruangan", "Ruangan dan Fasilitas"},
-	{"fasilitas", "Fasilitas & Barang", "Pendaftaran Property tahap 1, dan Ruangan dan Fasilitas"},
-	{"ota", "OTA", "Listing, harga, dan booking"},
+	{"sumber", "Sumber permintaan", "Pendaftaran Property, tahap 1", true},
+	{"jenis", "Jenis property", "Pendaftaran Property dan Profile", true},
+	{"ruangan", "Kategori ruangan", "tab Ruangan dan Fasilitas", true},
+	{"fasilitas", "Fasilitas & Barang", "Pendaftaran Property tahap 1, dan barangnya juga di tab Ruangan dan Fasilitas", true},
+	{"ota", "OTA", "Listing, harga, dan booking", false},
 }
 
 // facilityKinds adalah dua jenis di daftar "Fasilitas & Barang". Di property_options keduanya tetap tersimpan di kolom list,
 // jadi mengganti jenis berarti memindahkan pilihannya.
 var facilityKinds = []string{"fasilitas", "barang"}
 
-// PropertyOption adalah satu pilihan. Belum dipakai form mana pun: requestSources, propertyKinds, roomKinds, dan lainnya
+// PropertyOption adalah satu pilihan. Yang sudah dipakai form baru sumber permintaan, jenis property, fasilitas dan barang, dan kategori ruangan. Untuk OTA, bookingSources
 // di kode tetap berlaku sampai daftarnya disambungkan satu per satu.
 type PropertyOption struct {
 	ID        int64  `json:"id"`
@@ -123,11 +126,32 @@ func (v *Villas) SavePropertyOption(ctx context.Context, user User, secret *vaul
 func (v *Villas) DeletePropertyOption(ctx context.Context, id int64, version int) error {
 	return inTx(ctx, v.db, func(tx *sql.Tx) error {
 		var builtin bool
-		if err := tx.QueryRowContext(ctx, `SELECT COALESCE((SELECT builtin FROM property_options WHERE id = $1), FALSE)`, id).Scan(&builtin); err != nil {
+		err := tx.QueryRowContext(ctx, `SELECT builtin FROM property_options WHERE id = $1 FOR UPDATE`, id).Scan(&builtin)
+		if err != nil && err != sql.ErrNoRows {
 			return err
 		}
 		if builtin {
 			return fieldErrors{"form": "Pilihan bawaan tidak bisa dihapus, cukup dinonaktifkan."}
+		}
+		var sources, kinds, facilities, items, rooms int // setiap sambungan baru ke daftar ini juga harus diperiksa di sini
+		if err := tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM villas WHERE source_id = $1), (SELECT count(*) FROM villa_units WHERE kind_id = $1), (SELECT count(*) FROM unit_facilities WHERE option_id = $1),
+			(SELECT count(DISTINCT unit_id) FROM unit_items WHERE option_id = $1), (SELECT count(*) FROM unit_rooms WHERE kind_id = $1)`, id).Scan(&sources, &kinds, &facilities, &items, &rooms); err != nil {
+			return err
+		}
+		if sources > 0 {
+			return fieldErrors{"form": fmt.Sprintf("Sumber ini dipakai %d pendaftaran, jadi tidak bisa dihapus. Cukup dinonaktifkan.", sources)}
+		}
+		if kinds > 0 {
+			return fieldErrors{"form": fmt.Sprintf("Jenis ini dipakai %d property, jadi tidak bisa dihapus. Cukup dinonaktifkan.", kinds)}
+		}
+		if facilities > 0 {
+			return fieldErrors{"form": fmt.Sprintf("Pilihan ini dicentang di %d property, jadi tidak bisa dihapus. Cukup dinonaktifkan.", facilities)}
+		}
+		if items > 0 {
+			return fieldErrors{"form": fmt.Sprintf("Barang ini tercatat di Ruangan dan Fasilitas %d property, jadi tidak bisa dihapus. Cukup dinonaktifkan.", items)}
+		}
+		if rooms > 0 {
+			return fieldErrors{"form": fmt.Sprintf("Kategori ini dipakai %d ruangan, jadi tidak bisa dihapus. Cukup dinonaktifkan.", rooms)}
 		}
 		return updateOne(ctx, tx, `DELETE FROM property_options WHERE id = $1 AND version = $2`, id, version)
 	})

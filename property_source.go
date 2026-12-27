@@ -128,6 +128,51 @@ func sourceName(ctx context.Context, tx *sql.Tx, id, accountID int64, in SourceI
 	return name, err
 }
 
+// RequestSource adalah satu pilihan sumber di Pendaftaran Property, dipilih bertahap: Mode, Channel, lalu Label.
+type RequestSource struct {
+	ID      int64  `json:"id"`
+	Mode    string `json:"mode"`    // offline atau online
+	Channel string `json:"channel"` // kosong untuk offline
+	Label   string `json:"label"`   // pemilik akunnya. Untuk offline, atau yang akunnya belum dihubungkan, nama sumbernya
+	Active  bool   `json:"active"`
+}
+
+// RequestSources berisi sumber yang aktif, ditambah yang nonaktif tapi masih dipakai pendaftaran. Urutannya sama dengan di Konfigurasi.
+// Halaman ini dibuka semua staf, jadi username hanya ikut kalau dua akun di satu channel dipegang orang yang sama.
+func (v *Villas) RequestSources(ctx context.Context) ([]RequestSource, error) {
+	list := []RequestSource{}
+	err := v.each(ctx, `SELECT o.id, o.mode, COALESCE(o.channel, ''), o.active, CASE WHEN a.owner_name IS NULL THEN o.name
+			WHEN EXISTS (SELECT 1 FROM property_options p JOIN social_accounts b ON b.id = p.account_id
+				WHERE p.id <> o.id AND b.channel = a.channel AND lower(b.owner_name) = lower(a.owner_name)) THEN a.owner_name || ' (' || a.username || ')'
+			ELSE a.owner_name END
+		FROM property_options o LEFT JOIN social_accounts a ON a.id = o.account_id
+		WHERE o.list = 'sumber' AND o.id > $1 AND (o.active OR EXISTS (SELECT 1 FROM villas WHERE source_id = o.id)) ORDER BY o.id`, 0, func(rows *sql.Rows) error {
+		var o RequestSource
+		err := rows.Scan(&o.ID, &o.Mode, &o.Channel, &o.Active, &o.Label)
+		list = append(list, o)
+		return err
+	})
+	return list, err
+}
+
+// checkSource memastikan sumber yang dipilih ada dan aktif. Yang nonaktif hanya boleh untuk pendaftaran yang memang sudah memakainya.
+// Barisnya dikunci supaya tidak terhapus sebelum pendaftarannya tersimpan.
+func checkSource(ctx context.Context, tx *sql.Tx, villaID int64, sourceID *int64) error {
+	if sourceID == nil {
+		return nil
+	}
+	var ok bool
+	err := tx.QueryRowContext(ctx, `SELECT active OR EXISTS (SELECT 1 FROM villas WHERE id = $2 AND source_id = $1)
+		FROM property_options WHERE id = $1 AND list = 'sumber' FOR KEY SHARE`, *sourceID, villaID).Scan(&ok)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if !ok {
+		return fieldErrors{"sourceId": "Sumber ini sudah dinonaktifkan atau dihapus di Konfigurasi. Pilih yang lain."}
+	}
+	return nil
+}
+
 // renameSource menyamakan nama sumber setelah akunnya diubah dari Akun Social Media.
 func renameSource(ctx context.Context, tx *sql.Tx, a SocialAccount) error {
 	var id int64

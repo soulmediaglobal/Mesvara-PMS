@@ -124,3 +124,93 @@ func TestVendorAkses(t *testing.T) {
 		wantCode(t, role, w, want)
 	}
 }
+
+// Profile menyimpan nomor vendornya, jadi nama baru, nonaktif, dan hapus di Konfigurasi harus terlihat di sana.
+func TestProviderInternet(t *testing.T) {
+	db, do, unit, _ := setupUnit(t)
+	reset := func() {
+		db.Exec(`UPDATE unit_configs SET internet_vendor_id = NULL`)
+		db.Exec(`DELETE FROM vendors WHERE name LIKE 'Uji%'`)
+	}
+	reset()
+	t.Cleanup(reset)
+	send := func(method, to string, in obj, want int) obj {
+		t.Helper()
+		code, out := do(method, to, in)
+		if code != want {
+			t.Fatalf("%s %s %v: %d %v", method, to, in, code, out)
+		}
+		return out
+	}
+	var internet, ac, id, other int64
+	db.QueryRow(`SELECT (SELECT id FROM vendor_categories WHERE purpose = 'internet'), (SELECT id FROM vendor_categories WHERE name = 'Service AC')`).Scan(&internet, &ac)
+	add := func(category int64, name string, id *int64) {
+		t.Helper()
+		send("POST", "/api/vendor", obj{"categoryId": category, "name": name, "active": true}, 200)
+		if err := db.QueryRow(`SELECT id FROM vendors WHERE name = $1`, name).Scan(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add(internet, "Uji Net", &id)
+	add(ac, "Uji AC", &other)
+	save := func(vendor any, want int) obj {
+		t.Helper()
+		p := send("GET", unit, nil, 200)["property"].(obj)
+		prof, info := p["profile"].(obj), p["info"].(obj)
+		info["internetVendorId"] = vendor
+		return send("PUT", unit+"/identitas", obj{"place": prof["place"], "info": info, "version": p["version"], "villaVersion": prof["villaVersion"]}, want)
+	}
+	shown := func() any {
+		return send("GET", unit, nil, 200)["property"].(obj)["info"].(obj)["internetProvider"]
+	}
+	offered := func(name string) any {
+		for _, p := range send("GET", "/api/pilihan", nil, 200)["providers"].([]any) {
+			if p := p.(obj); p["name"] == name {
+				if len(p) != 3 {
+					t.Errorf("data vendor ikut: %v", p)
+				}
+				return p["active"]
+			}
+		}
+		return nil
+	}
+
+	// Tulisan lama tetap tampil sampai vendornya dipilih, lalu tidak muncul lagi walau pilihannya dikosongkan.
+	db.Exec(`UPDATE unit_configs SET internet_provider = 'Warung Net'`)
+	if save(nil, 200); shown() != "Warung Net" {
+		t.Fatalf("tulisan lama: %v", shown())
+	}
+	if save(id, 200); shown() != "Uji Net" {
+		t.Fatalf("dipilih: %v", shown())
+	}
+	if save(nil, 200); shown() != "" {
+		t.Fatalf("dikosongkan: %v", shown())
+	}
+	if f := save(other, 422)["fields"].(obj); f["internetVendorId"] == nil {
+		t.Fatalf("vendor AC: %v", f)
+	}
+
+	save(id, 200)
+	at := "/api/vendor/" + jsonNum(id)
+	send("PUT", at, obj{"name": "Uji Net Baru", "active": true, "version": 1}, 200)
+	if shown() != "Uji Net Baru" || offered("Uji AC") != nil || offered("Uji Net Baru") != true {
+		t.Fatalf("ganti nama: %v", shown())
+	}
+	send("DELETE", at, obj{"version": 2}, 422)
+	send("PUT", at, obj{"name": "Uji Net Baru", "active": false, "version": 2}, 200)
+	if offered("Uji Net Baru") != false {
+		t.Fatal("nonaktif yang masih dipakai harus ikut")
+	}
+	save(id, 200)
+	save(nil, 200)
+	save(id, 422)
+	send("DELETE", at, obj{"version": 3}, 200)
+
+	// Kategorinya tidak bisa dihapus walau kosong.
+	db.Exec(`UPDATE vendors SET category_id = $1 WHERE category_id = $2`, ac, internet)
+	out := send("DELETE", "/api/vendor-kategori/"+jsonNum(internet), obj{"version": 1}, 422)
+	db.Exec(`UPDATE vendors SET category_id = $1 WHERE category_id = $2 AND id <= 5`, internet, ac)
+	if out["fields"].(obj)["form"] == nil {
+		t.Fatalf("kategori: %v", out)
+	}
+}

@@ -9,7 +9,7 @@ import (
 func setupUnit(t *testing.T) (*sql.DB, func(string, string, any) (int, obj), string, []any) {
 	t.Helper()
 	db, do := setupVilla(t)
-	_, v := do("POST", "/api/villa", obj{"form": fullForm(obj{"units": []obj{{"name": "Villa Senja", "kind": "Villa", "rooms": 3}}})})
+	_, v := do("POST", "/api/villa", obj{"form": fullForm(obj{"units": []obj{{"name": "Villa Senja", "kindId": 8, "rooms": 3}}})})
 	path := "/api/property/" + jsonNum(v["form"].(obj)["units"].([]any)[0].(obj)["id"])
 	mustExec(t, db, `UPDATE villas SET operational_on = '2027-01-05'`)
 	_, out := do("GET", path, nil)

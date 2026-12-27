@@ -199,3 +199,6 @@ export function addMonths(date, months) {
   d.setUTCMonth(d.getUTCMonth() + months);
   return d.toISOString().slice(0, 10);
 }
+
+/** Pilihan dari Konfigurasi (jenis property, provider internet): yang aktif, dan yang sudah tersimpan di property itu walau sudah dinonaktifkan di Konfigurasi. */
+export const activeChoices = (list, saved) => list.filter((k) => k.active || k.id === saved).map((k) => ({ id: k.id, label: k.active ? k.name : `${k.name} (Nonaktif)` }));

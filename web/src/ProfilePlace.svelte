@@ -1,9 +1,8 @@
 <!-- Tab Profile, data property. Lokasi, jenis, dan jumlah kamar sama dengan tahap 1 pendaftaran. -->
 <script>
-  import PickOrType from './PickOrType.svelte';
   import PlaceFields from './PlaceFields.svelte';
   import SaveBar from './SaveBar.svelte';
-  import { placeName, readNumber, rupiah, thousands } from './shared.js';
+  import { activeChoices, placeName, readNumber, rupiah, thousands } from './shared.js';
 
   let { property, ed, options } = $props();
 
@@ -26,11 +25,10 @@
   let electric = $derived([['Nomor pelanggan', info.electricMeter], ['Nama pelanggan', info.electricName]]);
   let internet = $derived([['Provider', info.internetProvider], ['Nomor pelanggan', info.internetNumber], ['Nama WiFi', info.wifiName], ['Password WiFi', info.wifiPassword]]);
 
-  const PROVIDERS = ['IndiHome', 'Biznet', 'Citranet', 'MyRepublic', 'First Media'];
   function save(event) {
     event.preventDefault();
-    const { kind, rooms, wilayah, address, mapUrl, ...rest } = ed.form;
-    ed.send('PUT', `/api/property/${property.id}/identitas`, { place: { kind, rooms, wilayah, address, mapUrl }, info: rest, version: property.version, villaVersion: property.profile.villaVersion }, 'Data property tersimpan.');
+    const { kind, kindId, rooms, wilayah, address, mapUrl, ...rest } = ed.form;
+    ed.send('PUT', `/api/property/${property.id}/identitas`, { place: { kindId, rooms, wilayah, address, mapUrl }, info: rest, version: property.version, villaVersion: property.profile.villaVersion }, 'Data property tersimpan.');
   }
 </script>
 
@@ -56,9 +54,9 @@
     </div>
     <div class="grid four">
       <label class="field"><span>Jenis property</span>
-        <select bind:value={ed.form.kind} aria-invalid={ed.errors.kind ? 'true' : undefined}>
-          <option value="">Pilih jenis</option>
-          {#each options.kinds as kind (kind)}<option>{kind}</option>{/each}
+        <select bind:value={ed.form.kindId} aria-invalid={ed.errors.kind ? 'true' : undefined}>
+          <option value={null}>Pilih jenis</option>
+          {#each activeChoices(options.kinds, place.kindId) as k (k.id)}<option value={k.id}>{k.label}</option>{/each}
         </select>{@render wrong('kind')}</label>
       {@render number('rooms', 'Jumlah kamar')}
       {@render number('capacity', 'Kapasitas tamu', { placeholder: 'Jumlah orang' })}
@@ -74,7 +72,13 @@
     </div>
     <h3 class="next">Internet</h3>
     <div class="grid four">
-      <PickOrType label="Provider" choices={PROVIDERS} value={ed.form.internetProvider} empty="Pilih provider" otherLabel="Nama provider lain" optional max={100} error={ed.errors.internetProvider} onChange={(value) => (ed.form.internetProvider = value)} />
+      <label class="field"><span>Provider<em>&nbsp;(opsional)</em></span>
+        <select bind:value={ed.form.internetVendorId} aria-invalid={ed.errors.internetVendorId ? 'true' : undefined}>
+          <option value={null}>Pilih provider</option>
+          {#each activeChoices(options.providers, info.internetVendorId) as p (p.id)}<option value={p.id}>{p.label}</option>{/each}
+        </select>
+        {#if !ed.form.internetVendorId && !info.internetVendorId && info.internetProvider}<small>Tercatat sebelumnya: {info.internetProvider}</small>{/if}
+        <small class="soft">Belum ada di daftar? Tambahkan di Konfigurasi, Vendor.</small>{@render wrong('internetVendorId')}</label>
       {@render text('internetNumber', 'Nomor pelanggan', { autocapitalize: 'off', spellcheck: false })}
       {@render text('wifiName', 'Nama WiFi', { autocapitalize: 'off', spellcheck: false })}
       {@render text('wifiPassword', 'Password WiFi', { autocapitalize: 'off', spellcheck: false })}

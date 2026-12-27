@@ -18,7 +18,7 @@
   const src = (photo) => `/api/foto/${photo}`;
 
   // Urut sesuai kategori, supaya ruangan sejenis berdekatan.
-  let rooms = $derived([...property.roomList].sort((a, b) => property.roomKinds.indexOf(a.kind) - property.roomKinds.indexOf(b.kind)));
+  let rooms = $derived([...property.roomList].sort((a, b) => a.kindId - b.kindId || a.id - b.id));
   const itemCount = (r) => property.items.filter((i) => i.roomId === r.id).reduce((n, i) => n + i.qty, 0);
   let room = $derived(rooms.find((r) => r.slug === sub) ?? rooms.find((r) => String(r.id) === sub));
   // Link lama memakai nomor ruangan.

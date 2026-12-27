@@ -1,7 +1,8 @@
 <script>
   import { onMount } from 'svelte';
   import StatusBar from './StatusBar.svelte';
-  import ChipPicker from './ChipPicker.svelte';
+  import FacilityPicker from './FacilityPicker.svelte';
+  import SourcePicker from './SourcePicker.svelte';
   import PlaceFields from './PlaceFields.svelte';
   import VisitForm from './VisitForm.svelte';
   import ProposalForm from './ProposalForm.svelte';
@@ -10,22 +11,22 @@
   import LiveForm from './LiveForm.svelte';
   import StageDate from './StageDate.svelte';
   import './form.css';
-  import { STAGES, api, minute, page, problem, readNumber, thousands, today as todayWIB } from './shared.js';
+  import { STAGES, api, activeChoices, minute, page, problem, readNumber, thousands, today as todayWIB } from './shared.js';
 
   let { id, options, open, go, base } = $props();
 
   const EMPTY = {
-    running: false, source: '', requestedOn: '',
+    running: false, sourceId: null, source: '', requestedOn: '',
     ownerId: null, ownerName: '', ownerPhone: '', ownerEmail: '', ownerAddress: '',
     managerSame: false, managerName: '', managerPhone: '', managerEmail: '', managerAddress: '',
     units: [],
   };
-  const blankUnit = () => ({ id: null, name: '', wilayah: '', address: '', mapUrl: '', kind: '', rooms: null, facilities: [] });
-  const isBlank = (u) => !u.name.trim() && !u.wilayah && !u.address.trim() && !u.mapUrl.trim() && !u.kind && u.rooms === null && !u.facilities.length;
+  const blankUnit = () => ({ id: null, name: '', wilayah: '', address: '', mapUrl: '', kindId: null, rooms: null, facilityIds: [], facilities: [] });
+  const isBlank = (u) => !u.name.trim() && !u.wilayah && !u.address.trim() && !u.mapUrl.trim() && !u.kindId && u.rooms === null && !u.facilityIds.length && !u.facilities.length;
   const toForm = (f) => ({ ...f, units: f.units.length ? f.units.map((u) => ({ ...u })) : [blankUnit()] });
   const fingerprint = (f) => JSON.stringify({ ...f, units: f.units.filter((u) => !isBlank(u)) });
   const REQUIRED = {
-    source: 'sumber permintaan', requestedOn: 'tanggal permintaan masuk',
+    requestedOn: 'tanggal permintaan masuk',
     ownerName: 'nama pemilik', ownerPhone: 'nomor HP pemilik', managerName: 'nama pengelola', managerPhone: 'nomor HP pengelola',
   };
 
@@ -62,6 +63,7 @@
 
   let units = $derived(form.units.filter((u) => !isBlank(u)));
   let missing = $derived([
+    ...(form.sourceId ? [] : ['sumber permintaan']),
     ...Object.keys(REQUIRED).filter((key) => {
       if (form.managerSame && key.startsWith('manager')) return false;
       return !form[key].trim();
@@ -70,7 +72,7 @@
     ...(!units.length || units.some((u) => u.wilayah.split('.').length < 4) ? ['lokasi property'] : []),
     ...(!units.length || units.some((u) => !u.address.trim()) ? ['alamat property'] : []),
     ...(!units.length || units.some((u) => !u.mapUrl.trim()) ? ['link map'] : []),
-    ...(!units.length || units.some((u) => !u.kind) ? ['jenis property'] : []),
+    ...(!units.length || units.some((u) => !u.kindId) ? ['jenis property'] : []),
     ...(!units.length || units.some((u) => !u.rooms) ? ['jumlah kamar'] : []),
   ]);
 
@@ -92,6 +94,8 @@
   }
   // Link yang tersimpan, untuk tombol "Buka peta". Yang sedang diketik belum tentu benar.
   const savedMap = (u) => (u.id && villa?.form.units.find((x) => x.id === u.id && x.mapUrl === u.mapUrl)?.mapUrl) || '';
+
+  const savedUnit = (u) => u.id && villa?.form.units.find((x) => x.id === u.id);
 
   function show(data) {
     if (data.stage !== villa?.stage) selected = data.stage;
@@ -247,7 +251,7 @@
       {/if}
       {#if stage > 5}
         <div hidden={selected !== 6}>
-          <LiveForm {id} {villa} wilayah={options.wilayah} bind:dirty={liveDirty} onSaved={stageSaved} onReload={reload} onOpen={openStage} />
+          <LiveForm {id} {villa} wilayah={options.wilayah} sources={options.sources} bind:dirty={liveDirty} onSaved={stageSaved} onReload={reload} onOpen={openStage} />
         </div>
       {/if}
     {/key}
@@ -269,15 +273,8 @@
 
       <fieldset>
         <legend>Permintaan</legend>
-        <div class="grid pair">
-          <label class="field">
-            <span>Sumber permintaan</span>
-            <select bind:value={form.source} aria-invalid={errors.source ? 'true' : undefined}>
-              <option value="">Pilih sumber</option>
-              {#each options.sources as source (source)}<option>{source}</option>{/each}
-            </select>
-            {#if errors.source}<small class="wrong">{errors.source}</small>{/if}
-          </label>
+        {#key `${loads}-${villa?.version}`}<SourcePicker sources={options.sources} bind:value={form.sourceId} old={form.source} error={errors.sourceId} />{/key}
+        <div class="grid" style:max-width="440px">
           {@render field('requestedOn', 'Tanggal permintaan masuk', { type: 'date', max: today })}
         </div>
       </fieldset>
@@ -355,9 +352,9 @@
 
               <div class="grid unit">
                 <label class="field"><span>Jenis property</span>
-                  <select bind:value={u.kind} aria-invalid={errors[`units.${n}.kind`] ? 'true' : undefined}>
-                    <option value="">Pilih jenis</option>
-                    {#each options.kinds as kind (kind)}<option>{kind}</option>{/each}
+                  <select bind:value={u.kindId} aria-invalid={errors[`units.${n}.kind`] ? 'true' : undefined}>
+                    <option value={null}>Pilih jenis</option>
+                    {#each activeChoices(options.kinds, savedUnit(u)?.kindId) as k (k.id)}<option value={k.id}>{k.label}</option>{/each}
                   </select>
                   {#if errors[`units.${n}.kind`]}<small class="wrong">{errors[`units.${n}.kind`]}</small>{/if}</label>
                 <label class="field"><span>Jumlah kamar</span>
@@ -365,8 +362,7 @@
                     oninput={(e) => (u.rooms = readNumber(e.currentTarget))} />
                   {#if errors[`units.${n}.rooms`]}<small class="wrong">{errors[`units.${n}.rooms`]}</small>{/if}</label>
               </div>
-              <p class="label">Fasilitas<em>&nbsp;(opsional)</em></p>
-              <ChipPicker choices={options.facilities} selected={u.facilities} addLabel="Tambah fasilitas lain" placeholder="Misalnya Gazebo" max={60} onChange={(list) => (u.facilities = list)} />
+              <FacilityPicker choices={options.facilities} saved={savedUnit(u) || null} bind:ids={u.facilityIds} bind:old={u.facilities} />
               {#if errors[`units.${n}.facilities`]}<small class="wrong">{errors[`units.${n}.facilities`]}</small>{/if}
             </div>
           {/each}

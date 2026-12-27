@@ -35,7 +35,7 @@ func TestAlamatHalaman(t *testing.T) {
 		t.Fatalf("tidak ada: %d", code)
 	}
 	// Nama ruangan kembar tetap punya alamat sendiri.
-	_, out := do("PUT", path+"/ruangan/"+jsonNum(rooms[1]), obj{"name": "Kamar 1", "kind": "Kamar Tidur", "version": 1})
+	_, out := do("PUT", path+"/ruangan/"+jsonNum(rooms[1]), obj{"name": "Kamar 1", "kindId": 14, "version": 1})
 	if got := out["property"].(obj)["roomList"].([]any)[1].(obj)["slug"]; got != "kamar-1-"+jsonNum(rooms[1]) {
 		t.Fatalf("kembar: %v", got)
 	}

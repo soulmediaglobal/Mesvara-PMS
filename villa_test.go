@@ -36,9 +36,9 @@ func setupVilla(t *testing.T) (*sql.DB, func(method, path string, body any) (int
 }
 
 func fullForm(change obj) obj {
-	f := obj{"source": "Whatsapp Fely", "requestedOn": "2026-12-01",
+	f := obj{"sourceId": 5, "requestedOn": "2026-12-01",
 		"ownerName": "Budi Santoso", "ownerPhone": "0812-3456-7890", "ownerEmail": "", "managerSame": true,
-		"units": []obj{{"name": "Villa Senja", "kind": "Villa", "rooms": 4}}}
+		"units": []obj{{"name": "Villa Senja", "kindId": 8, "rooms": 4}}}
 	maps.Copy(f, change)
 	units, _ := f["units"].([]obj)
 	for _, u := range units { // lokasi hanya ditulis di tes yang membutuhkannya
@@ -89,7 +89,7 @@ func TestVillaSetengahJadiLaluLanjut(t *testing.T) {
 	// Belum lengkap: semua isian wajib disebut, email tidak.
 	code, out := do("PUT", pathOf(v), obj{"form": form, "version": v["version"], "advance": true})
 	fields := out["fields"].(obj)
-	for _, k := range []string{"source", "requestedOn", "ownerPhone", "managerName", "managerPhone", "units.0.name", "units.0.wilayah", "units.0.address", "units.0.mapUrl", "units.0.kind", "units.0.rooms"} {
+	for _, k := range []string{"sourceId", "requestedOn", "ownerPhone", "managerName", "managerPhone", "units.0.name", "units.0.wilayah", "units.0.address", "units.0.mapUrl", "units.0.kind", "units.0.rooms"} {
 		if fields[k] == nil {
 			t.Errorf("%s harusnya wajib", k)
 		}
@@ -118,10 +118,10 @@ func TestVillaSetengahJadiLaluLanjut(t *testing.T) {
 	if code, _ := do("PUT", pathOf(v), obj{"form": form, "version": v2["version"], "advance": true}); code != 409 {
 		t.Fatalf("lanjut dua kali: %d", code)
 	}
-	if code, _ := do("PUT", pathOf(v), obj{"form": fullForm(obj{"ownerId": form["ownerId"], "units": []obj{{"name": "A", "kind": "Villa", "rooms": 1, "mapUrl": ""}}}), "version": v2["version"]}); code != 422 {
+	if code, _ := do("PUT", pathOf(v), obj{"form": fullForm(obj{"ownerId": form["ownerId"], "units": []obj{{"name": "A", "kindId": 8, "rooms": 1, "mapUrl": ""}}}), "version": v2["version"]}); code != 422 {
 		t.Fatalf("dikosongkan: %d", code)
 	}
-	code, v3 := do("PUT", pathOf(v), obj{"form": fullForm(obj{"ownerId": form["ownerId"], "units": []obj{{"name": "Villa Baru", "kind": "Cottage", "rooms": 2}}}), "version": v2["version"]})
+	code, v3 := do("PUT", pathOf(v), obj{"form": fullForm(obj{"ownerId": form["ownerId"], "units": []obj{{"name": "Villa Baru", "kindId": 9, "rooms": 2}}}), "version": v2["version"]})
 	if code != 200 || v3["stage"] != 2.0 || v3["form"].(obj)["units"].([]any)[0].(obj)["name"] != "Villa Baru" {
 		t.Fatalf("ubah setelah lanjut: %d %v", code, v3)
 	}
@@ -130,8 +130,8 @@ func TestVillaSetengahJadiLaluLanjut(t *testing.T) {
 func TestVillaIsianSalah(t *testing.T) {
 	_, do := setupVilla(t)
 	tomorrow := time.Now().In(wib).AddDate(0, 0, 1).Format(time.DateOnly)
-	for key, value := range map[string]string{
-		"source": "TikTok", "requestedOn": tomorrow, "ownerPhone": "12345", "ownerEmail": "budi@",
+	for key, value := range map[string]any{
+		"sourceId": 999999, "requestedOn": tomorrow, "ownerPhone": "12345", "ownerEmail": "budi@",
 		"ownerAddress": strings.Repeat("a", 501), "ownerName": "a\x00b",
 	} {
 		code, out := do("POST", "/api/villa", obj{"form": fullForm(obj{key: value})})

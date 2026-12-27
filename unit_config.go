@@ -22,10 +22,11 @@ type UnitInfo struct {
 	Deposit          *int64 `json:"deposit"` // rupiah
 	Rules            string `json:"rules"`
 	AdminPhone       string `json:"adminPhone"`
-	ElectricMeter    string `json:"electricMeter"` // nomor pelanggan, hanya angka
-	ElectricName     string `json:"electricName"`  // nama pelanggan
-	InternetProvider string `json:"internetProvider"`
-	InternetNumber   string `json:"internetNumber"` // nomor pelanggan, boleh huruf dan angka
+	ElectricMeter    string `json:"electricMeter"`    // nomor pelanggan, hanya angka
+	ElectricName     string `json:"electricName"`     // nama pelanggan
+	InternetVendorID *int64 `json:"internetVendorId"` // vendor di Konfigurasi, kategori internet
+	InternetProvider string `json:"internetProvider"` // namanya, atau tulisan lama yang vendornya belum dipilih. Hanya dibaca
+	InternetNumber   string `json:"internetNumber"`   // nomor pelanggan, boleh huruf dan angka
 	WifiName         string `json:"wifiName"`
 	WifiPassword     string `json:"wifiPassword"`
 }
@@ -80,7 +81,7 @@ func (i *UnitInfo) clean() fieldErrors {
 	if i.ElectricMeter != "" && !accountPattern.MatchString(i.ElectricMeter) {
 		errs["electricMeter"] = "Nomor pelanggan hanya berisi angka."
 	}
-	for key, value := range map[string]*string{"electricName": &i.ElectricName, "internetProvider": &i.InternetProvider, "internetNumber": &i.InternetNumber, "wifiName": &i.WifiName, "wifiPassword": &i.WifiPassword} {
+	for key, value := range map[string]*string{"electricName": &i.ElectricName, "internetNumber": &i.InternetNumber, "wifiName": &i.WifiName, "wifiPassword": &i.WifiPassword} {
 		*value = strings.TrimSpace(*value)
 		if utf8.RuneCountInString(*value) > 100 || strings.ContainsRune(*value, 0) {
 			errs[key] = "Isian terlalu panjang atau berisi karakter yang tidak dikenal."
@@ -152,8 +153,8 @@ func checkBedroom(ctx context.Context, tx *sql.Tx, unitID, roomID int64) error {
 
 func (v *Villas) getConfig(ctx context.Context, out *UnitDetail) error {
 	err := v.db.QueryRowContext(ctx, `SELECT version, capacity, COALESCE(to_char(check_in, 'HH24:MI'), ''), COALESCE(to_char(check_out, 'HH24:MI'), ''),
-		deposit, COALESCE(rules, ''), COALESCE(admin_phone, ''), COALESCE(electric_meter, ''), COALESCE(electric_name, ''), COALESCE(internet_provider, ''), COALESCE(internet_number, ''), COALESCE(wifi_name, ''), COALESCE(wifi_password, ''), COALESCE(rent_mode, '') FROM unit_configs WHERE unit_id = $1`, out.ID).
-		Scan(&out.Version, &out.Info.Capacity, &out.Info.CheckIn, &out.Info.CheckOut, &out.Info.Deposit, &out.Info.Rules, &out.Info.AdminPhone, &out.Info.ElectricMeter, &out.Info.ElectricName, &out.Info.InternetProvider, &out.Info.InternetNumber, &out.Info.WifiName, &out.Info.WifiPassword, &out.RentMode)
+		deposit, COALESCE(rules, ''), COALESCE(admin_phone, ''), COALESCE(electric_meter, ''), COALESCE(electric_name, ''), internet_vendor_id, COALESCE((SELECT name FROM vendors WHERE id = internet_vendor_id), internet_provider, ''), COALESCE(internet_number, ''), COALESCE(wifi_name, ''), COALESCE(wifi_password, ''), COALESCE(rent_mode, '') FROM unit_configs WHERE unit_id = $1`, out.ID).
+		Scan(&out.Version, &out.Info.Capacity, &out.Info.CheckIn, &out.Info.CheckOut, &out.Info.Deposit, &out.Info.Rules, &out.Info.AdminPhone, &out.Info.ElectricMeter, &out.Info.ElectricName, &out.Info.InternetVendorID, &out.Info.InternetProvider, &out.Info.InternetNumber, &out.Info.WifiName, &out.Info.WifiPassword, &out.RentMode)
 	if err != nil {
 		return err
 	}

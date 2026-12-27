@@ -5,7 +5,7 @@ import "testing"
 func TestAlamat(t *testing.T) {
 	db, do := setupVilla(t)
 	place := func(name, wilayah, address string) obj {
-		return obj{"name": name, "kind": "Villa", "rooms": 1, "wilayah": wilayah, "address": address}
+		return obj{"name": name, "kindId": 8, "rooms": 1, "wilayah": wilayah, "address": address}
 	}
 	form := fullForm(obj{"ownerAddress": " Jl. Kaliurang 5 ", "units": []obj{place("A", "34.04.17.2001", "Jl. Mawar 1"), place("B", "34.71.01.1001", "Jl. Magelang 2"), place("C", "34.04.12.2001", "Jl. Srikandi 16")}})
 	code, v := do("POST", "/api/villa", obj{"form": form, "advance": true})

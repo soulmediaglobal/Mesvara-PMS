@@ -15,7 +15,7 @@ func TestRuangan(t *testing.T) {
 		}
 		return v, v["form"].(obj)["units"].([]any)
 	}
-	v, units := register(obj{"name": "Villa Senja", "kind": "Villa", "rooms": 3, "facilities": []string{"AC"}}, obj{"name": "Joglo", "kind": "Villa", "rooms": 1})
+	v, units := register(obj{"name": "Villa Senja", "kindId": 8, "rooms": 3}, obj{"name": "Joglo", "kindId": 8, "rooms": 1})
 	unit := "/api/property/" + jsonNum(units[0].(obj)["id"])
 	joglo := "/api/property/" + jsonNum(units[1].(obj)["id"])
 
@@ -29,7 +29,7 @@ func TestRuangan(t *testing.T) {
 	code, out := do("GET", unit, nil)
 	p := out["property"].(obj)
 	list := p["roomList"].([]any)
-	if code != 200 || len(list) != 3 || list[0].(obj)["name"] != "Kamar 1" || list[2].(obj)["kind"] != "Kamar Tidur" || jsonNum(p["facilities"]) != `["AC"]` {
+	if code != 200 || len(list) != 3 || list[0].(obj)["name"] != "Kamar 1" || list[2].(obj)["kind"] != "Kamar Tidur" || jsonNum(p["facilities"]) != `[]` {
 		t.Fatalf("kamar awal: %d %v", code, p)
 	}
 
@@ -47,7 +47,7 @@ func TestRuangan(t *testing.T) {
 
 	first := list[0].(obj)
 	room := unit + "/ruangan/" + jsonNum(first["id"])
-	body := obj{"name": " Kamar  Utama ", "kind": "Kamar Tidur", "version": 1, "subkind": "Dapur", "photos": []any{p2, p1, visitPhoto}}
+	body := obj{"name": " Kamar  Utama ", "kindId": 14, "version": 1, "subkind": "Dapur", "photos": []any{p2, p1, visitPhoto}}
 	code, out = do("PUT", room, body)
 	if code != 200 || out["savedRoom"] != first["id"] {
 		t.Fatalf("simpan: %d %v", code, out)
@@ -63,19 +63,19 @@ func TestRuangan(t *testing.T) {
 	}
 
 	// Ruangan baru cukup nama dan jenis.
-	code, out = do("POST", unit+"/ruangan", obj{"name": "Dapur", "kind": "Area Lain", "subkind": "Dapur"})
+	code, out = do("POST", unit+"/ruangan", obj{"name": "Dapur", "kindId": 20, "subkind": "Dapur"})
 	if code != 200 || len(out["property"].(obj)["roomList"].([]any)) != 4 {
 		t.Fatalf("ruangan baru: %d %v", code, out)
 	}
 	dapur := out["savedRoom"]
 
-	other, _ := register(obj{"name": "Lain", "kind": "Villa", "rooms": 1})
+	other, _ := register(obj{"name": "Lain", "kindId": 8, "rooms": 1})
 	for key, in := range map[string]obj{
-		"name":    {"kind": "Area Lain", "subkind": "Dapur"},
+		"name":    {"kindId": 20, "subkind": "Dapur"},
 		"kind":    {"name": "A", "kind": "Gudang"},
-		"subkind": {"name": "A", "kind": "Area Lain"},
-		"photos":  {"name": "A", "kind": "Area Lain", "subkind": "Dapur", "photos": []any{p1}},
-		"form":    {"name": "A", "kind": "Area Lain", "subkind": "Dapur", "photos": []any{upload(other)}},
+		"subkind": {"name": "A", "kindId": 20},
+		"photos":  {"name": "A", "kindId": 20, "subkind": "Dapur", "photos": []any{p1}},
+		"form":    {"name": "A", "kindId": 20, "subkind": "Dapur", "photos": []any{upload(other)}},
 	} {
 		code, out := do("POST", unit+"/ruangan", in)
 		if f, _ := out["fields"].(obj); code != 422 || f[key] == nil || len(f) != 1 {
@@ -88,7 +88,7 @@ func TestRuangan(t *testing.T) {
 
 	// Ruangan property lain tidak bisa diubah atau dihapus lewat property ini.
 	id := jsonNum(dapur)
-	if code, _ := do("PUT", joglo+"/ruangan/"+id, obj{"name": "A", "kind": "Area Lain", "subkind": "Dapur", "version": 1}); code != 409 {
+	if code, _ := do("PUT", joglo+"/ruangan/"+id, obj{"name": "A", "kindId": 20, "subkind": "Dapur", "version": 1}); code != 409 {
 		t.Fatalf("ubah lewat property lain: %d", code)
 	}
 	if code, _ := do("DELETE", joglo+"/ruangan/"+id, obj{"version": 1}); code != 409 {
@@ -165,4 +165,64 @@ func TestBanner(t *testing.T) {
 	if n := count(t, db, `SELECT count(*) FROM villa_files`); n != 2 {
 		t.Fatalf("sisa foto: %d", n)
 	}
+}
+
+// Ruangan menyimpan nomor kategorinya, jadi nama baru, nonaktif, dan hapus di Konfigurasi harus terlihat di sana.
+func TestKategoriDariKonfigurasi(t *testing.T) {
+	db, do, path, rooms := setupUnit(t)
+	reset := func() {
+		db.Exec(`DELETE FROM unit_rooms WHERE kind_id IN (SELECT id FROM property_options WHERE NOT builtin)`)
+		db.Exec(`DELETE FROM property_options WHERE NOT builtin`)
+	}
+	reset()
+	t.Cleanup(reset)
+	send := func(method, to string, in obj, want int) obj {
+		t.Helper()
+		code, out := do(method, to, in)
+		if code != want {
+			t.Fatalf("%s %s %v: %d %v", method, to, in, code, out)
+		}
+		return out
+	}
+	const options = "/api/pengaturan-property"
+	send("POST", options, obj{"list": "ruangan", "name": "Garasi"}, 200)
+	var id int64
+	if err := db.QueryRow(`SELECT id FROM property_options WHERE name = 'Garasi'`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	at := options + "/" + jsonNum(id)
+	list := path + "/ruangan"
+	out := send("POST", list, obj{"name": "Garasi Depan", "kindId": id, "subkind": "Dapur"}, 200)
+	room := list + "/" + jsonNum(out["savedRoom"])
+	send("DELETE", at, obj{"version": 1}, 422)
+	send("PUT", at, obj{"name": "Carport", "active": false, "version": 1}, 200)
+	found := 0
+	p := send("GET", path, nil, 200)["property"].(obj)
+	for _, r := range p["roomList"].([]any) {
+		if r := r.(obj); r["name"] == "Garasi Depan" && r["kind"] == "Carport" && r["subkind"] == "" {
+			found++
+		}
+	}
+	for _, k := range p["roomKinds"].([]any) {
+		if k := k.(obj); k["name"] == "Carport" && k["active"] == false {
+			found++
+		}
+	}
+	if found != 2 {
+		t.Fatalf("ganti nama: %v", p["roomList"])
+	}
+	send("PUT", room, obj{"name": "Garasi Depan", "kindId": id, "version": 1}, 200)
+	send("POST", list, obj{"name": "Lain", "kindId": id}, 422)
+	send("POST", list, obj{"name": "Lain", "kindId": 8}, 422) // jenis property, bukan ruangan
+
+	// Harga per kamar hanya untuk Kamar Tidur.
+	price := func(room any, want int) {
+		t.Helper()
+		p := send("GET", path, nil, 200)["property"].(obj)
+		send("PUT", path+"/harga", obj{"rentMode": "kamar", "prices": []obj{{"roomId": room, "weekday": 100000}}, "version": p["version"]}, want)
+	}
+	price(rooms[0], 200)
+	price(out["savedRoom"], 409)
+	send("PUT", room, obj{"name": "Garasi Depan", "kindId": 15, "version": 2}, 200)
+	send("DELETE", at, obj{"version": 2}, 200)
 }

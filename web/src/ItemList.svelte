@@ -1,14 +1,11 @@
 <!-- Daftar fasilitas property. room: hanya yang ada di ruangan itu. Kosong berarti semua, dikelompokkan per lokasi. -->
 <script>
   import { Editor } from './editor.svelte.js';
-  import PickOrType from './PickOrType.svelte';
   import SaveBar from './SaveBar.svelte';
-  import { page, readNumber, thousands } from './shared.js';
+  import { activeChoices, page, readNumber, thousands } from './shared.js';
 
   let { property, room, rooms, onSaved, onReload } = $props();
 
-  // Barang yang perlu dirawat atau mahal diganti. Yang lain diketik lewat "Lainnya".
-  const CHOICES = ['AC', 'TV', 'Kulkas', 'Setrika', 'Dispenser', 'Water Heater', 'Mesin Cuci', 'Kipas Angin', 'Rice Cooker', 'Microwave', 'Kompor', 'Hair Dryer'];
   const ANYWHERE = 'Bisa dipakai di mana saja';
 
   const ed = new Editor((latest, message) => onSaved(latest, message), () => onReload());
@@ -24,7 +21,10 @@
       .map((r) => ({ id: r?.id ?? null, name: r?.name ?? ANYWHERE, items: property.items.filter((i) => i.roomId === (r?.id ?? null)) }))
       .filter((g) => g.items.length),
   );
-  const start = (item = { id: 0, version: 0, name: '', brand: '', qty: 1, roomId: room?.id ?? null }) => ed.open('fasilitas', item);
+  let editing = $derived(ed.form?.id ? property.items.find((i) => i.id === ed.form.id) : null); // barang lama tanpa pilihan tetap memakai namanya
+  // Hanya jenis Barang. Yang tersimpan di baris ini tetap ada walau sudah nonaktif atau dipindah jadi Fasilitas.
+  let choices = $derived(activeChoices(property.itemChoices.filter((c) => c.kind === 'barang' || c.id === editing?.optionId), editing?.optionId));
+  const start = (item = { id: 0, version: 0, optionId: null, name: '', brand: '', qty: 1, roomId: room?.id ?? null }) => ed.open('fasilitas', item);
 
   function save(event) {
     event.preventDefault();
@@ -46,7 +46,12 @@
 {#if ed.form}
   <form class="vf box" novalidate onsubmit={save}>
     <div class="grid cols">
-      <PickOrType label="Fasilitas" choices={CHOICES} value={ed.form.name} empty="Pilih fasilitas" otherLabel="Nama fasilitas lain" error={ed.errors.name} onChange={(name) => (ed.form.name = name)} />
+      <label class="field"><span>Fasilitas</span>
+        <select bind:value={ed.form.optionId} aria-invalid={ed.errors.optionId ? 'true' : undefined}>
+          <option value={null}>{editing?.optionId === null ? editing.name : 'Pilih fasilitas'}</option>
+          {#each choices as c (c.id)}<option value={c.id}>{c.label}</option>{/each}
+        </select>
+        <small class="soft">Belum ada di daftar? Tambahkan di Konfigurasi, Pengaturan Property.</small>{@render wrong('optionId')}</label>
       <label class="field"><span>Merek<em>&nbsp;(opsional)</em></span><input bind:value={ed.form.brand} maxlength="120" autocomplete="off" aria-invalid={ed.errors.brand ? 'true' : undefined} />{@render wrong('brand')}</label>
       <label class="field"><span>Jumlah</span><input value={ed.form.qty ? thousands.format(ed.form.qty) : ''} inputmode="numeric" autocomplete="off" aria-invalid={ed.errors.qty ? 'true' : undefined} oninput={(e) => (ed.form.qty = readNumber(e.currentTarget))} />{@render wrong('qty')}</label>
       <label class="field"><span>Lokasi</span>

@@ -33,7 +33,8 @@ type People struct {
 
 // Place adalah data property yang sama dengan tahap 1 pendaftaran.
 type Place struct {
-	Kind    string `json:"kind"`
+	KindID  *int64 `json:"kindId"`
+	Kind    string `json:"kind"` // hanya dibaca
 	Rooms   *int64 `json:"rooms"`
 	Wilayah string `json:"wilayah"`
 	Address string `json:"address"`
@@ -94,11 +95,11 @@ func (v *Villas) getProfile(ctx context.Context, unitID int64) (Profile, error) 
 	err := v.db.QueryRowContext(ctx, `SELECT v.id, v.version, v.owner_id, COALESCE(o.name, ''), COALESCE(o.phone, ''), COALESCE(o.email, ''), COALESCE(o.address, ''),
 			v.manager_same, COALESCE(v.manager_name, ''), COALESCE(v.manager_phone, ''), COALESCE(v.manager_email, ''), COALESCE(v.manager_address, ''),
 			(SELECT count(*) FROM villa_units WHERE villa_id = v.id),
-			COALESCE(u.kind, ''), u.rooms, COALESCE(u.wilayah, ''), COALESCE(u.address, ''), COALESCE(u.map_url, '')
+			u.kind_id, COALESCE((SELECT name FROM property_options WHERE id = u.kind_id), ''), u.rooms, COALESCE(u.wilayah, ''), COALESCE(u.address, ''), COALESCE(u.map_url, '')
 		FROM villa_units u JOIN villas v ON v.id = u.villa_id LEFT JOIN owners o ON o.id = v.owner_id WHERE u.id = $1`, unitID).
 		Scan(&villaID, &out.VillaVersion, &out.OwnerID, &p.OwnerName, &p.OwnerPhone, &p.OwnerEmail, &p.OwnerAddress,
 			&p.ManagerSame, &p.ManagerName, &p.ManagerPhone, &p.ManagerEmail, &p.ManagerAddress,
-			&out.Units, &u.Kind, &u.Rooms, &u.Wilayah, &u.Address, &u.MapURL)
+			&out.Units, &u.KindID, &u.Kind, &u.Rooms, &u.Wilayah, &u.Address, &u.MapURL)
 	if err != nil {
 		return out, err
 	}
@@ -213,7 +214,7 @@ func (v *Villas) SavePeople(ctx context.Context, user User, unitID int64, in Peo
 // SaveProperty menyimpan data property. Place masuk ke pendaftaran, Info ke konfigurasi property.
 func (v *Villas) SaveProperty(ctx context.Context, user User, unitID int64, place Place, info UnitInfo, version, villaVersion int) error {
 	errs := info.clean()
-	units := []Unit{{Kind: place.Kind, Rooms: place.Rooms, Wilayah: place.Wilayah, Address: place.Address, MapURL: place.MapURL}}
+	units := []Unit{{KindID: place.KindID, Rooms: place.Rooms, Wilayah: place.Wilayah, Address: place.Address, MapURL: place.MapURL}}
 	found := fieldErrors{}
 	cleanUnits(units, found)
 	unprefix(found, errs)
@@ -237,8 +238,8 @@ func (v *Villas) SaveProperty(ctx context.Context, user User, unitID int64, plac
 		}
 		// Yang wajib di pendaftaran tidak boleh dikosongkan. Data lama yang memang belum terisi boleh menyusul.
 		var old Place
-		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(kind, ''), rooms, COALESCE(wilayah, ''), COALESCE(address, ''), COALESCE(map_url, '') FROM villa_units WHERE id = $1`, unitID).
-			Scan(&old.Kind, &old.Rooms, &old.Wilayah, &old.Address, &old.MapURL); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT kind_id, rooms, COALESCE(wilayah, ''), COALESCE(address, ''), COALESCE(map_url, '') FROM villa_units WHERE id = $1`, unitID).
+			Scan(&old.KindID, &old.Rooms, &old.Wilayah, &old.Address, &old.MapURL); err != nil {
 			return err
 		}
 		errs := fieldErrors{}
@@ -248,22 +249,33 @@ func (v *Villas) SaveProperty(ctx context.Context, user User, unitID int64, plac
 			}
 		}
 		village := func(code string) bool { return strings.Count(code, ".") == 3 }
-		keep("kind", old.Kind != "", u.Kind != "")
+		keep("kind", old.KindID != nil, u.KindID != nil)
 		keep("rooms", old.Rooms != nil, u.Rooms != nil)
 		keep("wilayah", village(old.Wilayah), village(u.Wilayah))
 		keep("address", old.Address != "", u.Address != "")
 		keep("mapUrl", old.MapURL != "", u.MapURL != "")
+		if ok, err := checkKind(ctx, tx, &unitID, u.KindID); err != nil {
+			return err
+		} else if !ok {
+			errs["kind"] = badKind
+		}
+		if ok, err := checkProvider(ctx, tx, unitID, info.InternetVendorID); err != nil {
+			return err
+		} else if !ok {
+			errs["internetVendorId"] = "Provider ini sudah dinonaktifkan atau dihapus di Konfigurasi. Pilih yang lain."
+		}
 		if len(errs) > 0 {
 			return errs
 		}
 		if err := updateOne(ctx, tx, `UPDATE unit_configs SET capacity = $3, check_in = $4, check_out = $5, deposit = $6, rules = $7, admin_phone = $8,
-				electric_meter = $9, internet_provider = $10, wifi_name = $11, wifi_password = $12, electric_name = $13, internet_number = $14, version = version + 1, updated_at = now(), updated_by = $15 WHERE unit_id = $1 AND version = $2`,
+				electric_meter = $9, internet_vendor_id = $10,
+				internet_provider = CASE WHEN $10::bigint IS NULL AND internet_vendor_id IS NULL THEN internet_provider END, wifi_name = $11, wifi_password = $12, electric_name = $13, internet_number = $14, version = version + 1, updated_at = now(), updated_by = $15 WHERE unit_id = $1 AND version = $2`,
 			unitID, version, info.Capacity, null(info.CheckIn), null(info.CheckOut), info.Deposit, null(info.Rules), null(info.AdminPhone),
-			null(info.ElectricMeter), null(info.InternetProvider), null(info.WifiName), null(info.WifiPassword), null(info.ElectricName), null(info.InternetNumber), user.ID); err != nil {
+			null(info.ElectricMeter), info.InternetVendorID, null(info.WifiName), null(info.WifiPassword), null(info.ElectricName), null(info.InternetNumber), user.ID); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE villa_units SET kind = $2, rooms = $3, wilayah = $4, address = $5, map_url = $6 WHERE id = $1`,
-			unitID, null(u.Kind), u.Rooms, null(u.Wilayah), null(u.Address), null(u.MapURL)); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE villa_units SET kind_id = $2, rooms = $3, wilayah = $4, address = $5, map_url = $6 WHERE id = $1`,
+			unitID, u.KindID, u.Rooms, null(u.Wilayah), null(u.Address), null(u.MapURL)); err != nil {
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE villas SET version = version + 1, updated_at = now(), updated_by = $2 WHERE id = $1`, villaID, user.ID)

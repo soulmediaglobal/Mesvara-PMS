@@ -3,7 +3,7 @@
   import AgreementForm from './AgreementForm.svelte';
   import { ABSENT, STAGES, agreementNotice, api, day, minute, operationalStatus, placeName, problem, rupiah, thousands, today } from './shared.js';
 
-  let { id, villa, wilayah, dirty = $bindable(false), onSaved, onReload, onOpen } = $props();
+  let { id, villa, wilayah, sources, dirty = $bindable(false), onSaved, onReload, onOpen } = $props();
 
   let on = $state(untrack(() => villa.operationalOn));
   let failure = $state('');
@@ -53,10 +53,12 @@
   let regencies = $derived([...new Set(form.units.filter((u) => u.wilayah).map((u) => placeName(wilayah, u.wilayah.split('.').slice(0, 2).join('.'))))]);
   let share = $derived(Number(agreement.ownerShare));
 
+  let source = $derived(sources.find((s) => s.id === form.sourceId)); // jalurnya lengkap, misalnya Online, WhatsApp, Felly
+
   // Isi ringkasan per tahap: [nama, isi]. Isi berupa teks atau daftar, satu baris per isi. Dokumen berisi { id, label }.
   let summary = $derived([
     [
-      ['Sumber', form.source],
+      ['Sumber', source ? [source.mode === 'online' ? 'Online' : 'Offline', source.channel, source.label].filter(Boolean).join(', ') : form.source],
       ['Nama pemilik', form.ownerName],
       ['Nomor HP pemilik', form.ownerPhone],
       ['Email pemilik', form.ownerEmail],

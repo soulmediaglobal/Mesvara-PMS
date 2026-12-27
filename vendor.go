@@ -152,9 +152,53 @@ func (v *Villas) SaveVendor(ctx context.Context, user User, a Vendor) error {
 	})
 }
 
-// DeleteVendor: saat vendor sudah dihubungkan ke data lain, yang sudah dipakai harus ditolak di sini.
+// checkProvider memastikan provider internet yang dipilih ada dan aktif. Yang nonaktif hanya boleh untuk property yang memang sudah memakainya.
+// Barisnya dikunci supaya tidak terhapus sebelum property-nya tersimpan.
+func checkProvider(ctx context.Context, tx *sql.Tx, unitID int64, vendorID *int64) (ok bool, err error) {
+	if vendorID == nil {
+		return true, nil
+	}
+	err = tx.QueryRowContext(ctx, `SELECT active OR EXISTS (SELECT 1 FROM unit_configs WHERE unit_id = $2 AND internet_vendor_id = $1)
+		FROM vendors WHERE id = $1 AND category_id = (SELECT id FROM vendor_categories WHERE purpose = 'internet') FOR KEY SHARE`, *vendorID, unitID).Scan(&ok)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return ok, err
+}
+
+// Provider adalah satu pilihan provider internet di Profile. Halaman itu dibuka semua staf, jadi kontak dan catatannya tidak ikut.
+type Provider struct {
+	ID     int64  `json:"id"`
+	Name   string `json:"name"`
+	Active bool   `json:"active"`
+}
+
+// Providers berisi vendor internet yang aktif, ditambah yang nonaktif tapi masih dipakai property.
+func (v *Villas) Providers(ctx context.Context) ([]Provider, error) {
+	list := []Provider{}
+	err := v.each(ctx, `SELECT a.id, a.name, a.active FROM vendors a JOIN vendor_categories c ON c.id = a.category_id AND c.purpose = 'internet'
+		WHERE a.id > $1 AND (a.active OR EXISTS (SELECT 1 FROM unit_configs WHERE internet_vendor_id = a.id)) ORDER BY a.id`, 0, func(rows *sql.Rows) error {
+		var p Provider
+		err := rows.Scan(&p.ID, &p.Name, &p.Active)
+		list = append(list, p)
+		return err
+	})
+	return list, err
+}
+
+// DeleteVendor hanya untuk vendor yang belum dipakai data lain. Setiap sambungan baru ke vendor juga harus diperiksa di sini.
 func (v *Villas) DeleteVendor(ctx context.Context, id int64, version int) error {
 	return inTx(ctx, v.db, func(tx *sql.Tx) error {
+		var used int
+		if _, err := tx.ExecContext(ctx, `SELECT 1 FROM vendors WHERE id = $1 FOR UPDATE`, id); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM unit_configs WHERE internet_vendor_id = $1`, id).Scan(&used); err != nil {
+			return err
+		}
+		if used > 0 {
+			return fieldErrors{"form": fmt.Sprintf("Vendor ini jadi provider internet di %d property, jadi tidak bisa dihapus. Cukup dinonaktifkan.", used)}
+		}
 		return updateOne(ctx, tx, `DELETE FROM vendors WHERE id = $1 AND version = $2`, id, version)
 	})
 }
