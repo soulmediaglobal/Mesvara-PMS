@@ -156,7 +156,7 @@
         <div><dt>Status</dt><dd class={e.failed ? 'no' : 'yes'}>{e.failed ? 'Gagal' : 'Berhasil'}</dd></div>
         <div><dt>Waktu</dt><dd>{dayShort.format(new Date(e.at))}, {time.format(new Date(e.at))} WIB</dd></div>
         <div><dt>Perangkat</dt><dd>{deviceOf(e.userAgent) || 'Tidak tercatat'}{#if e.userAgent}<small>{e.userAgent}</small>{/if}</dd></div>
-        <div><dt>Lokasi</dt><dd>{e.city ? `Perkiraan: ${e.city}` : 'Tidak diketahui'}<small>{e.ip ? `IP ${e.ip}` : 'IP tidak tercatat'}</small></dd></div>
+        <div><dt>Lokasi</dt><dd>{e.city || 'Tidak diketahui'}<small>{e.ip ? `IP ${e.ip}` : 'IP tidak tercatat'}</small></dd></div>
       </dl>
       {#if e.session && !filter.sesi}<button type="button" class="edge" onclick={() => openSession(e)}>Lihat sesi ini</button>{/if}
     </section>
@@ -206,7 +206,7 @@
                     <span class="what">
                       <span class="say"><b>{e.username || 'Seseorang'}</b>{sentence(e).old ? ': ' : ' '}{@render told(e, true)}<span class="tags">{@render tags(e)}</span></span>
                       {#if !access(e)}<small>{e.place}</small>{/if}
-                      <small>{[deviceOf(e.userAgent), e.city && `Perkiraan: ${e.city}`, e.ip && `IP ${e.ip}`].filter(Boolean).join(' · ') || 'Perangkat tidak tercatat'}</small>
+                      <small>{[deviceOf(e.userAgent), e.city, e.ip && `IP ${e.ip}`].filter(Boolean).join(' · ') || 'Perangkat tidak tercatat'}</small>
                     </span>
                     <span class="when">{clock.format(new Date(e.at))}<small>{open ? 'Tutup' : 'Rincian'}</small></span>
                   {:else}
@@ -216,7 +216,7 @@
                     <span class="menu">{e.place}</span>
                     <span class="what">{@render told(e)}</span>
                     <span class="from">{deviceOf(e.userAgent) || '-'}</span>
-                    <span class="where">{#if e.city}<span>Perkiraan: {e.city}</span>{/if}<small>{e.ip ? `IP ${e.ip}` : '-'}</small></span>
+                    <span class="where">{#if e.city}<span>{e.city}</span>{/if}<small>{e.ip ? `IP ${e.ip}` : '-'}</small></span>
                   {/if}
                 </button>
                 {#if open}{@render detail(e)}{/if}
@@ -233,7 +233,7 @@
         </div>
       {/if}
     {:else}<p class="notice">Tidak ada aktivitas yang cocok.</p>{/if}
-    <p class="soft foot">Log tidak bisa diubah atau dihapus dari aplikasi. Isi password tidak pernah disimpan di sini. Sesi yang habis sendiri tidak tercatat sebagai Logout.</p>
+    <p class="soft foot">Log tidak bisa diubah atau dihapus dari aplikasi. Isi password tidak pernah disimpan di sini. Sesi yang habis sendiri tidak tercatat sebagai Logout. Kota dibaca dari IP, jadi bisa meleset.</p>
   {/if}
 </div>
 
