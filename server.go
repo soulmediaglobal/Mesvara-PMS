@@ -22,8 +22,9 @@ type server struct {
 	secureCookie bool
 	files        fileStore
 	places       locator
-	secret       *vault // kosong kalau kunci enkripsi belum diisi di versi online
-	behindProxy  bool   // versi online: alamat pengunjung dibaca dari X-Real-IP
+	secret       *vault    // kosong kalau kunci enkripsi belum diisi di versi online
+	ips          *ipFinder // kosong berarti tanpa perkiraan kota
+	behindProxy  bool      // versi online: alamat pengunjung dibaca dari X-Real-IP
 }
 
 func (s *server) handler() http.Handler {
@@ -155,7 +156,9 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "isian tidak valid"})
 		return
 	}
-	token, user, err := s.auth.Login(r.Context(), in.Username, in.Password, in.Remember, s.client(r))
+	from := s.client(r)
+	s.ips.want(from.ip)
+	token, user, err := s.auth.Login(r.Context(), in.Username, in.Password, in.Remember, from)
 	var locked lockedError
 	switch {
 	case errors.As(err, &locked):

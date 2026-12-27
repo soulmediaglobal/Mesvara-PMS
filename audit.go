@@ -70,9 +70,9 @@ func (s *server) client(r *http.Request) client {
 }
 
 // logAccess mencatat Login dan Logout. Yang diketik di login gagal tidak disimpan, karena bisa saja isinya password.
-func logAccess(ctx context.Context, tx *sql.Tx, tag, subject string, failed bool, userID *int64, c client) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO audit_log (tag, failed, user_id, username, menu, place, subject, ip, user_agent)
-		VALUES ($1, $2, $3, COALESCE((SELECT username FROM users WHERE id = $3), ''), $4, $4, $5, $6, $7)`, tag, failed, userID, tag, subject, c.ip, c.userAgent)
+func logAccess(ctx context.Context, tx *sql.Tx, tag, subject string, failed bool, userID, session *int64, c client) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO audit_log (tag, failed, user_id, username, menu, place, subject, ip, user_agent, session_id)
+		VALUES ($1, $2, $3, COALESCE((SELECT username FROM users WHERE id = $3), ''), $4, $4, $5, $6, $7, $8)`, tag, failed, userID, tag, subject, c.ip, c.userAgent, session)
 	return err
 }
 
@@ -170,9 +170,9 @@ var auditPlaces = map[string]auditPlace{
 var auditSilent = []string{"POST /api/login", "POST /api/logout", "POST /api/berkas/foto", "POST /api/berkas/pdf", "POST /api/property/{id}/hitung",
 	"POST /api/kebutuhan/baca", "POST /api/villa/{id}/foto", "POST /api/villa/{id}/pdf", "POST /api/pemilik/cari"}
 
-// auditSkip adalah tabel tanpa trigger: catatan otomatis, sesi, dan data yang ikut tabel lain. Sama dengan daftar di migrasi 057.
+// auditSkip adalah tabel tanpa trigger: catatan otomatis, sesi, dan data yang ikut tabel lain. Sama dengan daftar di migrasi 057, ditambah ip_places.
 var auditSkip = []string{"audit_log", "audit_raw", "schema_migrations", "wilayah", "sessions", "login_attempts", "auth_log", "villa_files", "candidate_files",
-	"owner_account_log", "unit_price_log", "social_password_views", "team_history", "owner_pocket_archive"}
+	"owner_account_log", "unit_price_log", "social_password_views", "team_history", "owner_pocket_archive", "ip_places"}
 
 // auditTable menjelaskan satu tabel. key: kolom kuncinya (bawaan id). title: kolom yang menamai barisnya, dipakai yang pertama terisi.
 type auditTable struct {
@@ -431,8 +431,8 @@ func (a *audit) insert(ctx context.Context, tx *sql.Tx, tag, place, subject stri
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO audit_log (tag, important, user_id, username, menu, place, subject, changes, ip, user_agent) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-		tag, important, a.user.ID, a.user.Username, menu, place, subject, string(b), a.client.ip, a.client.userAgent)
+	_, err = tx.ExecContext(ctx, `INSERT INTO audit_log (tag, important, user_id, username, menu, place, subject, changes, ip, user_agent, session_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NULLIF($11::bigint, 0))`,
+		tag, important, a.user.ID, a.user.Username, menu, place, subject, string(b), a.client.ip, a.client.userAgent, a.user.session)
 	return err
 }
 
@@ -867,8 +867,16 @@ type auditEntry struct {
 	Subject   string          `json:"subject"`
 	Changes   json.RawMessage `json:"changes"`
 	IP        string          `json:"ip"`
+	City      string          `json:"city"`    // perkiraan dari IP, kosong kalau belum ketemu
+	Session   int64           `json:"session"` // 0 untuk catatan lama dan login gagal
 	UserAgent string          `json:"userAgent"`
 }
+
+// Login dan Logout tersimpan dengan nama menunya sendiri. Di layar ditulis tempat orangnya berada.
+const (
+	auditMenu  = `CASE WHEN tag = 'Logout' THEN 'Menu utama' WHEN tag <> 'Login' THEN menu WHEN failed THEN 'Halaman Login' ELSE 'Dashboard' END`
+	auditWhere = `CASE WHEN tag IN ('Login', 'Logout') THEN ` + auditMenu + ` ELSE place END`
+)
 
 const mobileAgent = `user_agent ~ 'Mobi|Android|iPhone|iPad|iPod'` // sama dengan deviceOf di LogAktivitas.svelte
 
@@ -909,12 +917,14 @@ func (s *server) listAudit(w http.ResponseWriter, r *http.Request, _ User) {
 	}
 	search = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(search)
 
-	where := ` FROM audit_log WHERE ($1 = '' OR username = $1) AND ($2 = '' OR tag = $2) AND ($3 = '' OR menu = $3)
+	where := ` FROM audit_log WHERE ($1 = '' OR username = $1) AND ($2 = '' OR tag = $2) AND ($3 = '' OR ` + auditMenu + ` = $3)
 		AND ($4 = '' OR at >= NULLIF($4, '')::date::timestamp AT TIME ZONE 'Asia/Jakarta')
 		AND ($5 = '' OR at < (NULLIF($5, '')::date + 1)::timestamp AT TIME ZONE 'Asia/Jakarta')
 		AND ($6 = '' OR failed = ($6 = 'gagal')) AND ($8 = '' OR important)
-		AND ($7 = '' OR concat_ws(' ', username, tag, place, subject, ip) ILIKE '%' || $7 || '%' OR changes::text ILIKE '%' || $7 || '%')`
-	args := []any{q.Get("user"), q.Get("tag"), q.Get("menu"), q.Get("dari"), q.Get("sampai"), q.Get("status"), search, q.Get("penting")}
+		AND ($7 = '' OR concat_ws(' ', username, tag, ` + auditWhere + `, subject, ip) ILIKE '%' || $7 || '%' OR changes::text ILIKE '%' || $7 || '%'
+			OR EXISTS (SELECT 1 FROM ip_places g WHERE g.ip = audit_log.ip AND g.place ILIKE '%' || $7 || '%'))
+		AND ($9 = '' OR session_id::text = $9)`
+	args := []any{q.Get("user"), q.Get("tag"), q.Get("menu"), q.Get("dari"), q.Get("sampai"), q.Get("status"), search, q.Get("penting"), q.Get("sesi")}
 	for i, a := range args[:3] {
 		args[i] = strings.ReplaceAll(a.(string), "\x00", "")
 	}
@@ -928,7 +938,8 @@ func (s *server) listAudit(w http.ResponseWriter, r *http.Request, _ User) {
 	pages := max(1, (total+auditPageSize-1)/auditPageSize)
 	page = min(page, pages)
 	entries := []auditEntry{}
-	rows, err := db.QueryContext(ctx, `SELECT id, to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), tag, failed, important, username, place, subject, changes, COALESCE(ip, ''), COALESCE(user_agent, '')`+
+	rows, err := db.QueryContext(ctx, `SELECT id, to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), tag, failed, important, username, `+auditWhere+`, subject, changes, COALESCE(ip, ''), COALESCE(user_agent, ''),
+			COALESCE((SELECT g.place FROM ip_places g WHERE g.ip = audit_log.ip), ''), COALESCE(session_id, 0)`+
 		where+fmt.Sprintf(` ORDER BY id DESC LIMIT %d OFFSET %d`, auditPageSize, (page-1)*auditPageSize), args...)
 	if err != nil {
 		serverError(w, err)
@@ -937,9 +948,12 @@ func (s *server) listAudit(w http.ResponseWriter, r *http.Request, _ User) {
 	defer rows.Close()
 	for rows.Next() {
 		var e auditEntry
-		if err := rows.Scan(&e.ID, &e.At, &e.Tag, &e.Failed, &e.Important, &e.Username, &e.Place, &e.Subject, &e.Changes, &e.IP, &e.UserAgent); err != nil {
+		if err := rows.Scan(&e.ID, &e.At, &e.Tag, &e.Failed, &e.Important, &e.Username, &e.Place, &e.Subject, &e.Changes, &e.IP, &e.UserAgent, &e.City, &e.Session); err != nil {
 			serverError(w, err)
 			return
+		}
+		if e.City == "" {
+			s.ips.want(e.IP) // mungkin baru ketemu saat log dibuka lagi
 		}
 		entries = append(entries, e)
 	}
@@ -955,7 +969,7 @@ func (s *server) listAudit(w http.ResponseWriter, r *http.Request, _ User) {
 		SELECT count(*) FILTER (WHERE entered AND today), count(*) FILTER (WHERE entered), count(*) FILTER (WHERE entered AND NOT COALESCE(`+mobileAgent+`, FALSE)), count(*) FILTER (WHERE entered AND `+mobileAgent+`),
 			count(*) FILTER (WHERE failed), count(*) FILTER (WHERE tag IN ('Add Data', 'Edit Data', 'Remove Data')),
 			(SELECT COALESCE(json_agg(u ORDER BY u), '[]') FROM (SELECT DISTINCT username AS u FROM audit_log WHERE username <> '') x),
-			(SELECT COALESCE(json_agg(m ORDER BY m), '[]') FROM (SELECT DISTINCT menu AS m FROM audit_log) y) FROM week`).
+			(SELECT COALESCE(json_agg(m ORDER BY m), '[]') FROM (SELECT DISTINCT `+auditMenu+` AS m FROM audit_log) y) FROM week`).
 		Scan(&sum.Today, &sum.Week, &sum.Desktop, &sum.Mobile, &sum.Failed, &sum.Changes, &users, &menus)
 	if err != nil {
 		serverError(w, err)

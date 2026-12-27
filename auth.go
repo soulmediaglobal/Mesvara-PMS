@@ -35,6 +35,7 @@ type User struct {
 	Username   string `json:"username"`
 	Role       string `json:"role"`
 	MustChange bool   `json:"mustChange"` // password awal, wajib diganti dulu
+	session    int64  // sesi yang sedang dipakai, untuk Log Aktivitas
 }
 
 type Auth struct {
@@ -87,7 +88,7 @@ func (a *Auth) Login(ctx context.Context, identifier, password string, remember 
 		}
 		if retryAfter > 0 {
 			result = lockedError{time.Duration(retryAfter * float64(time.Second))}
-			return writeLog(ctx, tx, "login_ditahan", userID, c)
+			return writeLog(ctx, tx, "login_ditahan", userID, nil, c)
 		}
 		if failed >= maxFailed { // masa kunci sudah lewat
 			failed = 0
@@ -109,7 +110,7 @@ func (a *Auth) Login(ctx context.Context, identifier, password string, remember 
 				return err
 			}
 			result = errBadLogin
-			return writeLog(ctx, tx, "login_gagal", userID, c)
+			return writeLog(ctx, tx, "login_gagal", userID, nil, c)
 		}
 
 		if _, err := tx.ExecContext(ctx, `UPDATE login_attempts SET failed = 0, locked_until = NULL WHERE key = $1`, key); err != nil {
@@ -121,17 +122,18 @@ func (a *Auth) Login(ctx context.Context, identifier, password string, remember 
 			life = sessionRemember
 		}
 		// Dicek ulang: password bisa saja diganti selagi login ini diproses.
-		res, err := tx.ExecContext(ctx, `INSERT INTO sessions (token_hash, user_id, expires_at)
+		var session int64
+		err := tx.QueryRowContext(ctx, `INSERT INTO sessions (token_hash, user_id, expires_at)
 			SELECT $1, id, now() + make_interval(secs => $3) FROM users
-			WHERE id = $2 AND active AND password_hash = $4 FOR SHARE`, tokenHash(token), user.ID, life.Seconds(), stored)
+			WHERE id = $2 AND active AND password_hash = $4 FOR SHARE RETURNING id`, tokenHash(token), user.ID, life.Seconds(), stored).Scan(&session)
+		if errors.Is(err, sql.ErrNoRows) {
+			result = errBadLogin
+			return writeLog(ctx, tx, "login_gagal", userID, nil, c)
+		}
 		if err != nil {
 			return err
 		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			result = errBadLogin
-			return writeLog(ctx, tx, "login_gagal", userID, c)
-		}
-		return writeLog(ctx, tx, "login_berhasil", userID, c)
+		return writeLog(ctx, tx, "login_berhasil", userID, &session, c)
 	})
 	if err == nil {
 		err = result
@@ -144,9 +146,9 @@ func (a *Auth) Login(ctx context.Context, identifier, password string, remember 
 
 func (a *Auth) UserByToken(ctx context.Context, token string) (User, error) {
 	var u User
-	err := a.db.QueryRowContext(ctx, `SELECT u.id, u.username, u.role, u.must_change FROM sessions s JOIN users u ON u.id = s.user_id
+	err := a.db.QueryRowContext(ctx, `SELECT u.id, u.username, u.role, u.must_change, s.id FROM sessions s JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active`, tokenHash(token)).
-		Scan(&u.ID, &u.Username, &u.Role, &u.MustChange)
+		Scan(&u.ID, &u.Username, &u.Role, &u.MustChange, &u.session)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, errNoSession
 	}
@@ -156,16 +158,16 @@ func (a *Auth) UserByToken(ctx context.Context, token string) (User, error) {
 // Logout menghapus satu sesi. Sesi di perangkat lain tidak tersentuh.
 func (a *Auth) Logout(ctx context.Context, token string, c client) error {
 	return inTx(ctx, a.db, func(tx *sql.Tx) error {
-		var userID int64
+		var userID, session int64
 		var live bool
-		err := tx.QueryRowContext(ctx, `DELETE FROM sessions WHERE token_hash = $1 RETURNING user_id, expires_at > now()`, tokenHash(token)).Scan(&userID, &live)
+		err := tx.QueryRowContext(ctx, `DELETE FROM sessions WHERE token_hash = $1 RETURNING user_id, id, expires_at > now()`, tokenHash(token)).Scan(&userID, &session, &live)
 		if errors.Is(err, sql.ErrNoRows) || (err == nil && !live) { // sesinya sudah berakhir lebih dulu
 			return nil
 		}
 		if err != nil {
 			return err
 		}
-		return logAccess(ctx, tx, tagLogout, "Keluar", false, &userID, c)
+		return logAccess(ctx, tx, tagLogout, "Keluar", false, &userID, &session, c)
 	})
 }
 
@@ -192,7 +194,7 @@ func (a *Auth) SetPassword(ctx context.Context, username, password string) error
 		if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = $1`, id); err != nil {
 			return err
 		}
-		return writeLog(ctx, tx, "password_diatur", &id, client{userAgent: "Terminal"})
+		return writeLog(ctx, tx, "password_diatur", &id, nil, client{userAgent: "Terminal"})
 	})
 }
 
@@ -211,7 +213,7 @@ func (a *Auth) Cleanup(ctx context.Context) error {
 	return err
 }
 
-func writeLog(ctx context.Context, tx *sql.Tx, event string, userID *int64, c client) error {
+func writeLog(ctx context.Context, tx *sql.Tx, event string, userID, session *int64, c client) error {
 	_, err := tx.ExecContext(ctx, `INSERT INTO auth_log (event, user_id, ip, user_agent) VALUES ($1, $2, $3, $4)`,
 		event, userID, c.ip, c.userAgent)
 	if err != nil {
@@ -226,7 +228,7 @@ func writeLog(ctx context.Context, tx *sql.Tx, event string, userID *int64, c cl
 	if userID == nil {
 		subject = "Akun tidak dikenal"
 	}
-	return logAccess(ctx, tx, tagLogin, subject, event != "login_berhasil", userID, c)
+	return logAccess(ctx, tx, tagLogin, subject, event != "login_berhasil", userID, session, c)
 }
 
 func tokenHash(token string) []byte {

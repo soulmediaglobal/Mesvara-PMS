@@ -128,9 +128,11 @@ func run() error {
 	if online {
 		addr = env("ADDR", ":"+env("PORT", "8080"))
 	}
+	ips := newIPFinder(db, "https://ipwho.is/")
+	go ips.run(ctx)
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           (&server{auth: auth, secureCookie: env("COOKIE_SECURE", strconv.FormatBool(online)) == "true", files: files, secret: secret, behindProxy: online}).handler(),
+		Handler:           (&server{auth: auth, secureCookie: env("COOKIE_SECURE", strconv.FormatBool(online)) == "true", files: files, secret: secret, behindProxy: online, ips: ips}).handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       2 * time.Minute, // cukup untuk PDF 20 MB lewat internet yang lambat
 		IdleTimeout:       2 * time.Minute,

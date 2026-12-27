@@ -131,7 +131,7 @@ func TestLogAktivitas(t *testing.T) {
 		}
 	}
 
-	last(tagLogin, "Login", "Berhasil masuk")
+	last(tagLogin, "Dashboard", "Berhasil masuk")
 
 	// Tambah, ubah, lalu hapus.
 	out := send(root, "POST", "/api/posisi", obj{"name": "Kurir Uji"}, 200)
@@ -197,9 +197,9 @@ func TestLogAktivitas(t *testing.T) {
 
 	// Login gagal dan Logout. Yang diketik tidak disimpan.
 	wantCode(t, "gagal", login(h, "sari", "password-salah-1", false), 401)
-	last(tagLogin, "Login", "Password salah")
+	last(tagLogin, "Halaman Login", "Password salah")
 	wantCode(t, "tidak dikenal", login(h, "rahasia-ketikan", "password-salah-1", false), 401)
-	last(tagLogin, "Login", "Akun tidak dikenal")
+	last(tagLogin, "Halaman Login", "Akun tidak dikenal")
 	if count(t, db, `SELECT count(*) FROM audit_log l WHERE l::text LIKE '%rahasia-ketikan%'`) != 0 {
 		t.Error("ketikan login gagal ikut tersimpan")
 	}
@@ -210,10 +210,27 @@ func TestLogAktivitas(t *testing.T) {
 	}
 
 	// Filter dan ringkasan.
-	for query, want := range map[string]int{"?tag=Logout": 1, "?status=gagal": 2, "?status=berhasil&tag=Login&user=sari": 1, "?penting=ya&tag=View+Password": 1, "?penting=ya&tag=Logout": 0, "?user=sari&tag=Add+Data": 1, "?cari=sopir+uji": 2, "?cari=%25": 0, "?menu=Konfigurasi": 2, "?sampai=2020-01-01": 0, "?halaman=99&tag=Logout": 1} {
+	for query, want := range map[string]int{"?tag=Logout": 1, "?status=gagal": 2, "?status=berhasil&tag=Login&user=sari": 1, "?penting=ya&tag=View+Password": 1, "?penting=ya&tag=Logout": 0, "?user=sari&tag=Add+Data": 1, "?cari=sopir+uji": 2, "?cari=%25": 0, "?menu=Konfigurasi": 2, "?menu=Halaman+Login": 2, "?cari=halaman+login": 2, "?sesi=0": 0, "?sesi=abc": 0, "?sampai=2020-01-01": 0, "?halaman=99&tag=Logout": 1} {
 		if n := len(list(query)); n != want {
 			t.Errorf("%s: %d, mau %d", query, n, want)
 		}
+	}
+	// Satu sesi: login sari, ganti password, akun sosmed, lihat password, lalu keluar.
+	var session string
+	for _, e := range list("?user=sari&tag=Logout") {
+		session = jsonNum(e.(obj)["session"])
+	}
+	tags := []string{}
+	for _, e := range list("?sesi=" + session) {
+		tags = append(tags, e.(obj)["tag"].(string))
+	}
+	if !slices.Equal(tags, []string{tagLogout, tagView, tagAdd, tagEdit, tagLogin}) {
+		t.Errorf("isi sesi %s: %v", session, tags)
+	}
+	mustExec(t, db, `INSERT INTO ip_places (ip, place) VALUES ('192.0.2.1', 'Yogyakarta') ON CONFLICT (ip) DO UPDATE SET place = excluded.place`)
+	defer mustExec(t, db, `DELETE FROM ip_places`)
+	if e := list("?cari=yogyakarta")[0].(obj); e["city"] != "Yogyakarta" {
+		t.Errorf("kota: %v", e)
 	}
 	send(root, "GET", "/api/log-aktivitas?dari=kemarin", nil, 400)
 	if s := send(root, "GET", "/api/log-aktivitas", nil, 200)["summary"].(obj); s["today"] != 3.0 || s["failed"] != 2.0 || s["changes"] != 7.0 {

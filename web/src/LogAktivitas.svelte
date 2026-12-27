@@ -3,7 +3,7 @@
   import './config.css';
   import { api, problem, thousands } from './shared.js';
 
-  const CLEAR = { tag: '', user: '', menu: '', status: '', penting: '', dari: '', sampai: '', cari: '' };
+  const CLEAR = { tag: '', user: '', menu: '', status: '', penting: '', sesi: '', dari: '', sampai: '', cari: '' };
   let filter = $state({ ...CLEAR });
   let pageNow = $state(1);
   let data = $state.raw(null); // { entries, total, page, pages, summary, users, menus, tags }
@@ -35,15 +35,18 @@
     clearTimeout(typing);
     typing = setTimeout(load, 350);
   }
-  function pick(tag) {
-    filter.tag = tag;
-    load();
-  }
   function reset() {
     filter = { ...CLEAR };
     load();
   }
   let list = $state();
+  // Semua aktivitas dari satu login. Filter lain dikosongkan supaya tidak ada yang tersembunyi.
+  let sessionOf = $state('');
+  async function openSession(e) {
+    filter = { ...CLEAR, sesi: String(e.session) };
+    sessionOf = e.username;
+    await turnTo(1);
+  }
   async function turnTo(to) {
     await load(to);
     list?.scrollIntoView({ block: 'start' });
@@ -79,26 +82,38 @@
     if (!ua) return '';
     const os = /iPad/.test(ua) ? 'iPad' : /iPhone|iPod/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : '';
     const browser = /Edg(A|iOS)?\//.test(ua) ? 'Edge' : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /FxiOS|Firefox/.test(ua) ? 'Firefox' : /CriOS|Chrome/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : '';
-    return [browser, os].filter(Boolean).join(', ') || 'Tidak dikenal';
+    const size = /iPad|Tablet/.test(ua) || (/Android/.test(ua) && !/Mobile/.test(ua)) ? 'Tablet' : /Mobi|iPhone|iPod/.test(ua) ? 'HP' : os ? 'Desktop' : '';
+    return [browser, os, size].filter(Boolean).join(', ') || 'Tidak dikenal';
   }
 
-  /** Satu baris inti: perubahan pertama, lalu jumlah sisanya. */
-  function gist(e) {
-    if (e.tag !== 'Edit Data') return '';
-    // Yang ditambah atau dihapus cukup disebut namanya, yang diubah ditulis isi sebelum dan sesudahnya.
-    const all = e.changes.flatMap((c) => (c.action === 'ubah' ? c.fields.map((f) => ({ item: c.item, text: `${f.label}: ${f.from || 'kosong'} → ${f.to || 'kosong'}` })) : [{ item: '', text: `${c.item} ${c.action === 'hapus' ? 'dihapus' : 'ditambah'}` }]));
-    const first = all.find((f) => f.item === e.subject) ?? all[0];
-    if (!first) return '';
-    const text = first.item && first.item !== e.subject ? `${first.item}, ${first.text}` : first.text;
-    return `${text.length > 110 ? `${text.slice(0, 110)}…` : text}${all.length > 1 ? `, dan ${all.length - 1} lainnya` : ''}`;
-  }
-  // Login dan Logout tidak punya tempat lain, dan berhasil atau gagalnya sudah ada di kolom Status.
   const access = (e) => e.tag === 'Login' || e.tag === 'Logout';
-  const SUBJECT = { 'Berhasil masuk': 'Masuk ke aplikasi', Keluar: 'Keluar dari aplikasi' };
-  const FAILED = { 'Password salah': 'gagal masuk, password salah', 'Akun tidak dikenal': 'gagal masuk, akunnya tidak dikenal' };
-  const VERB = { 'Add Data': 'menambah', 'Edit Data': 'mengubah', 'Remove Data': 'menghapus', 'View Password': 'melihat password' };
-  /** Kata kerja untuk garis waktu. Kosong untuk catatan lama, yang judulnya sudah berupa kalimat. */
-  const verb = (e) => (e.failed ? (FAILED[e.subject] ?? 'gagal masuk, akunnya sedang terkunci') : access(e) ? (SUBJECT[e.subject] ?? e.subject).toLowerCase() : e.changes.length || e.tag === 'View Password' ? VERB[e.tag] : '');
+  const FAILED = { 'Password salah': 'password salah', 'Akun tidak dikenal': 'akunnya tidak dikenal' };
+  const VERB = { 'Add Data': 'Menambah', 'Edit Data': 'Mengubah', 'Remove Data': 'Menghapus', 'View Password': 'Melihat password akun' };
+  const small = (t) => (/^.[A-Z]/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1)); // OTA, PKS, dan PIC tetap kapital
+  const short = (t) => (t.length > 60 ? `${t.slice(0, 60)}…` : t);
+
+  /** Keterangan sebagai kalimat: { bad, start, name, rest }. name ditulis tebal. */
+  function sentence(e) {
+    if (e.failed) return { bad: 'Gagal masuk', start: '', name: '', rest: `: ${FAILED[e.subject] ?? 'akun sedang terkunci'}` };
+    if (access(e)) return { start: e.tag === 'Login' ? 'Masuk ke aplikasi' : 'Keluar dari aplikasi', name: '', rest: '' };
+    if (!e.changes.length && e.tag !== 'View Password') return { old: true, start: e.subject, name: '', rest: '' }; // catatan lama, judulnya sudah berupa kalimat
+    const [label, ...names] = e.subject.split(' · ');
+    const name = names.join(' · ');
+    const main = e.changes.find((c) => c.item === e.subject);
+    const flip = main?.action === 'ubah' ? main.fields.find((x) => x.label === 'Dibatalkan' && x.to) ?? (main.fields.length === 1 && main.fields[0].label === 'Aktif' ? main.fields[0] : null) : null;
+    const verb = !flip ? VERB[e.tag] : flip.label === 'Dibatalkan' ? 'Membatalkan' : flip.to === 'Ya' ? 'Mengaktifkan lagi' : 'Menonaktifkan';
+    let rest = '';
+    if (e.tag === 'Edit Data' && !flip) {
+      // Yang ditambah atau dihapus cukup disebut namanya, yang diubah ditulis isi sebelum dan sesudahnya.
+      const all = e.changes.flatMap((c) => (c.action === 'ubah' ? c.fields.map((x) => ({ item: c.item, text: `${small(x.label)} ${short(x.from || 'kosong')} → ${short(x.to || 'kosong')}` })) : [{ item: '', text: `${small(c.item)} ${c.action === 'hapus' ? 'dihapus' : 'ditambah'}` }]));
+      const first = all.find((x) => x.item === e.subject) ?? all[0];
+      rest = first ? `: ${first.item && first.item !== e.subject ? `${small(first.item)}, ` : ''}${first.text}${all.length > 1 ? `, dan ${all.length - 1} lainnya` : ''}` : '';
+    } else if (flip?.label === 'Dibatalkan') {
+      const why = main.fields.find((x) => x.label === 'Alasan batal')?.to;
+      if (why) rest = `, alasannya ${short(why)}`;
+    }
+    return { start: `${verb} ${e.tag === 'View Password' ? label : small(label)}${name ? ' ' : ''}`, name: name && `"${name}"`, rest };
+  }
   const ICON = {
     Login: 'M14 4h5v16h-5M4 12h11M11 8l4 4-4 4', Logout: 'M10 4H5v16h5M9 12h11M16 8l4 4-4 4', 'Add Data': 'M12 5v14M5 12h14', 'Edit Data': 'M4 20l1-4.5L16.5 4a2 2 0 0 1 3 3L8.5 19ZM14.5 6l3 3',
     'Remove Data': 'M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5', 'View Password': 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12M12 14.7a2.7 2.7 0 1 0 0-5.4 2.7 2.7 0 0 0 0 5.4',
@@ -120,6 +135,7 @@
 
 {#snippet icon(name)}<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={ICON[name]} /></svg>{/snippet}
 {#snippet tags(e)}<i class="chip {KIND[e.tag]}">{e.tag}</i>{#if e.important}<i class="chip key">Penting</i>{/if}{/snippet}
+{#snippet told(e, inline)}{@const t = sentence(e)}{#if t.bad}<strong class="no">{inline ? small(t.bad) : t.bad}</strong>{/if}{inline && !t.old ? small(t.start) : t.start}{#if t.name}<b>{t.name}</b>{/if}{t.rest}{/snippet}
 {#snippet detail(e)}
   <div class="detail">
     {#each e.changes as c, i (i)}
@@ -140,8 +156,9 @@
         <div><dt>Status</dt><dd class={e.failed ? 'no' : 'yes'}>{e.failed ? 'Gagal' : 'Berhasil'}</dd></div>
         <div><dt>Waktu</dt><dd>{dayShort.format(new Date(e.at))}, {time.format(new Date(e.at))} WIB</dd></div>
         <div><dt>Perangkat</dt><dd>{deviceOf(e.userAgent) || 'Tidak tercatat'}{#if e.userAgent}<small>{e.userAgent}</small>{/if}</dd></div>
-        <div><dt>IP</dt><dd>{e.ip || 'Tidak tercatat'}</dd></div>
+        <div><dt>Lokasi</dt><dd>{e.city ? `Perkiraan: ${e.city}` : 'Tidak diketahui'}<small>{e.ip ? `IP ${e.ip}` : 'IP tidak tercatat'}</small></dd></div>
       </dl>
+      {#if e.session && !filter.sesi}<button type="button" class="edge" onclick={() => openSession(e)}>Lihat sesi ini</button>{/if}
     </section>
   </div>
 {/snippet}
@@ -157,11 +174,9 @@
       {/each}
     </dl>
 
-    <div class="pick" role="group" aria-label="Aktivitas">
-      {#each ['', ...data.tags] as tag (tag)}<button type="button" class={filter.tag === tag ? 'on' : ''} aria-pressed={filter.tag === tag} onclick={() => pick(tag)}>{tag || 'Semua'}</button>{/each}
-    </div>
     <div class="tools">
-      <label class="wide"><span>Cari</span><input type="search" bind:value={filter.cari} oninput={search} maxlength="100" placeholder="Nama, nominal, property, atau IP" autocomplete="off" /></label>
+      <label><span>Cari</span><input type="search" bind:value={filter.cari} oninput={search} maxlength="100" placeholder="Nama, nominal, kota, IP" autocomplete="off" /></label>
+      <label><span>Aktivitas</span><select bind:value={filter.tag} onchange={() => load()}><option value="">Semua aktivitas</option>{#each data.tags as t (t)}<option value={t}>{t}</option>{/each}</select></label>
       <label><span>User</span><select bind:value={filter.user} onchange={() => load()}><option value="">Semua user</option>{#each data.users as u (u)}<option value={u}>{u}</option>{/each}</select></label>
       <label><span>Menu</span><select bind:value={filter.menu} onchange={() => load()}><option value="">Semua menu</option>{#each data.menus as m (m)}<option value={m}>{m}</option>{/each}</select></label>
       <label><span>Status</span><select bind:value={filter.status} onchange={() => load()}><option value="">Semua status</option><option value="berhasil">Berhasil</option><option value="gagal">Gagal</option></select></label>
@@ -170,7 +185,7 @@
       <label><span>Sampai tanggal</span><input type="date" bind:value={filter.sampai} min={filter.dari || undefined} onchange={() => load()} /></label>
     </div>
     <div class="bar" bind:this={list}>
-      <p class="count" role="status">{thousands.format(data.total)} aktivitas{#if filtered}&nbsp;yang cocok. <button type="button" onclick={reset}>Hapus filter</button>{/if}</p>
+      <p class="count" role="status">{thousands.format(data.total)} aktivitas{#if filter.sesi}&nbsp;dalam satu sesi {sessionOf}.&nbsp;{:else if filtered}&nbsp;yang cocok.&nbsp;{/if}{#if filtered} <button type="button" onclick={reset}>Hapus filter</button>{/if}</p>
       <div class="pick" role="group" aria-label="Tampilan">
         {#each [['garis', 'Garis waktu'], ['tabel', 'Tabel']] as [key, label] (key)}<button type="button" class={view === key ? 'on' : ''} aria-pressed={view === key} onclick={() => show(key)}>{label}</button>{/each}
       </div>
@@ -178,29 +193,30 @@
 
     {#if data.entries.length}
       <div class={['log', view, loading && 'busy']}>
-        {#if view === 'tabel'}<div class="head" aria-hidden="true"><span>Jam</span><span>User</span><span>Aktivitas</span><span>Keterangan</span><span>Perangkat</span><span>Status</span></div>{/if}
+        {#if view === 'tabel'}<div class="head" aria-hidden="true"><span>Jam</span><span>User</span><span>Aktivitas</span><span>Menu</span><span>Keterangan</span><span>Perangkat</span><span>Lokasi</span></div>{/if}
         {#each days as d (d.key)}
           <h2 class="day">{d.label}</h2>
           <ol>
             {#each d.entries as e (e.id)}
               {@const open = opened === e.id}
-              <li>
+              <li class={e.failed ? 'failed' : ''}>
                 <button type="button" class="row" aria-expanded={open} title={open ? 'Tutup rincian' : 'Lihat rincian'} onclick={() => (opened = open ? null : e.id)}>
                   {#if view === 'garis'}
                     <span class="mark {e.failed ? 'no' : KIND[e.tag]}">{@render icon(e.failed ? 'failed' : e.tag)}</span>
                     <span class="what">
-                      <span class="say"><b>{e.username || 'Seseorang'}</b>{#if verb(e)}{' '}<span class={e.failed ? 'no' : ''}>{verb(e)}</span>{/if}{#if !access(e)}{verb(e) ? ' ' : ': '}<b>{e.subject}</b>{/if}<span class="tags">{@render tags(e)}</span></span>
-                      {#if gist(e)}<span class="gist">{gist(e)}</span>{/if}
-                      <small>{#if !access(e)}{e.place}{:else}{[deviceOf(e.userAgent), e.ip].filter(Boolean).join(' · ') || 'Perangkat tidak tercatat'}{/if}</small>
+                      <span class="say"><b>{e.username || 'Seseorang'}</b>{sentence(e).old ? ': ' : ' '}{@render told(e, true)}<span class="tags">{@render tags(e)}</span></span>
+                      {#if !access(e)}<small>{e.place}</small>{/if}
+                      <small>{[deviceOf(e.userAgent), e.city && `Perkiraan: ${e.city}`, e.ip && `IP ${e.ip}`].filter(Boolean).join(' · ') || 'Perangkat tidak tercatat'}</small>
                     </span>
                     <span class="when">{clock.format(new Date(e.at))}<small>{open ? 'Tutup' : 'Rincian'}</small></span>
                   {:else}
                     <span class="when">{clock.format(new Date(e.at))}</span>
                     <span class="who"><i class="face" aria-hidden="true">{(e.username || '?')[0]}</i><b>{e.username || 'Tidak dikenal'}</b></span>
                     <span class="tags">{@render tags(e)}</span>
-                    <span class="what"><b>{(access(e) && SUBJECT[e.subject]) || e.subject}</b>{#if gist(e)}<span class="gist">{gist(e)}</span>{/if}{#if !access(e)}<small>{e.place}</small>{/if}</span>
-                    <span class="from">{deviceOf(e.userAgent) || '-'}<small>{e.ip || '-'}</small></span>
-                    <span class="status"><i class={e.failed ? 'no' : 'yes'}>{e.failed ? 'Gagal' : 'Berhasil'}</i></span>
+                    <span class="menu">{e.place}</span>
+                    <span class="what">{@render told(e)}</span>
+                    <span class="from">{deviceOf(e.userAgent) || '-'}</span>
+                    <span class="where">{#if e.city}<span>Perkiraan: {e.city}</span>{/if}<small>{e.ip ? `IP ${e.ip}` : '-'}</small></span>
                   {/if}
                 </button>
                 {#if open}{@render detail(e)}{/if}
@@ -239,7 +255,6 @@
   .pick .on, .pick .on:hover { color: #211a0b; background: #cfa953; }
 
   .tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
-  .wide { grid-column: span 2; }
   .tools label { display: grid; gap: 7px; font-size: 13px; font-weight: 600; color: #e7e1d5; }
   .tools :is(input, select) { width: 100%; min-width: 0; height: 42px; padding: 0 11px; font: inherit; font-size: 14px; font-weight: 400; color: #f6f0e5; background-color: #0c1110; border: 1px solid #766b4c; border-radius: 8px; appearance: none; }
   .tools input::placeholder { color: #918d82; opacity: 1; }
@@ -259,7 +274,6 @@
   .row:focus-visible { outline: 2px solid #ebcd88; outline-offset: -2px; }
   .row b { font-weight: 600; color: #f6f0e5; }
   small { display: block; margin-top: 3px; font-size: 13px; font-weight: 400; color: #aaa599; }
-  .gist { display: block; margin-top: 3px; }
   .when { color: #aaa599; font-variant-numeric: tabular-nums; }
   .chip { display: inline-block; padding: 1px 8px; font-size: 12px; font-weight: 600; font-style: normal; line-height: 1.6; white-space: nowrap; border: 1px solid rgb(from currentColor r g b / 0.4); border-radius: 6px; }
   .is-in { color: #8cc3ea; }
@@ -282,16 +296,16 @@
 
   /* Tabel: nama kolom di blok emas, dan tanggal jadi pembatas hari. */
   .tabel { padding-top: 0; }
-  .tabel .head, .tabel .row { display: grid; grid-template-columns: 46px minmax(0, 0.8fr) 112px minmax(0, 2.6fr) minmax(108px, 1fr) 82px; gap: 6px 16px; align-items: center; }
+  .tabel .head, .tabel .row { display: grid; grid-template-columns: 44px minmax(0, 0.8fr) 104px minmax(0, 1.4fr) minmax(0, 2.1fr) minmax(104px, 0.9fr) minmax(0, 1fr); gap: 6px 14px; align-items: center; }
   .tabel .head { position: sticky; top: 0; z-index: 1; padding: 12px 20px; font-size: 15px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #211a0b; background: #cfa953; }
   .tabel li + li { border-top: 1px solid #23231a; }
   .tabel .tags { display: flex; flex-wrap: wrap; gap: 5px; }
   .who { display: flex; align-items: center; gap: 9px; min-width: 0; }
   .who b { min-width: 0; }
   .face { display: grid; flex: none; place-items: center; width: 26px; height: 26px; font-size: 12px; font-style: normal; font-weight: 600; text-transform: uppercase; color: #ebcd88; background: #2c2718; border-radius: 50%; }
-  .status i { display: inline-block; padding: 2px 11px; font-size: 13px; font-style: normal; font-weight: 600; border-radius: 20px; }
-  .status .yes { background: #1b2a1f; }
-  .status .no { background: #33201b; }
+  .tabel .failed { box-shadow: inset 3px 0 #cf6549; }
+  .tabel .what { color: #f6f0e5; }
+  .detail .edge { margin-top: 14px; }
 
   .detail { display: grid; gap: 16px; padding: 10px 20px 20px 70px; font-size: 14px; }
   .detail h3 { margin: 0 0 6px; font-family: inherit; font-size: 14px; font-weight: 600; color: #f6f0e5; }
@@ -308,6 +322,9 @@
   .pages { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 16px; font-size: 14px; color: #d4cfc3; }
   .foot { margin-top: 18px; font-size: 13px; }
 
+  @media (max-width: 1400px) {
+    .tabel .face { display: none; }
+  }
   @media (max-width: 1000px) {
     .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -317,11 +334,14 @@
     .tabel .row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }
     .tabel .when { order: 1; text-align: right; }
     .tabel .who { order: 0; }
-    .tabel .what { order: 2; grid-column: 1 / -1; }
-    .tabel .from { order: 3; grid-column: 1 / -1; font-size: 13px; color: #aaa599; }
-    .tabel .from small { display: inline; margin-left: 8px; }
-    .tabel .tags { order: 4; }
-    .tabel .status { order: 5; }
+    .tabel .what { order: 2; grid-column: 1 / -1; font-size: 15px; }
+    .tabel .menu { order: 3; grid-column: 1 / -1; font-size: 13px; color: #aaa599; }
+    .tabel :is(.from, .where) { grid-column: 1 / -1; font-size: 13px; color: #aaa599; }
+    .tabel .from { order: 4; }
+    .tabel .where { order: 5; }
+    .tabel .where small { display: inline; }
+    .tabel .where span { margin-right: 8px; }
+    .tabel .tags { order: 6; }
     .day, .row { padding-inline: 16px; }
     .garis .row { gap: 12px; }
     .garis li:not(:last-child)::before { left: 33px; }
