@@ -175,7 +175,7 @@ func (s *server) saveActivity(w http.ResponseWriter, r *http.Request, user User)
 		return
 	}
 	var in Activity
-	if !readJSON(w, r, &in) {
+	if !readJSON(w, r, &in) || (in.Proof != nil && !s.filesAllowed(w, r, *in.Proof)) {
 		return
 	}
 	in.ID = 0
@@ -195,18 +195,18 @@ func (s *server) saveActivity(w http.ResponseWriter, r *http.Request, user User)
 
 func (s *server) writeActivities(w http.ResponseWriter, r *http.Request, unitID int64, err error) {
 	var list []Activity
-	var vendors []VendorChoice
+	vendors := []VendorChoice{}
 	if err == nil {
 		list, err = s.villas().Activities(r.Context(), unitID)
 	}
-	if err == nil {
+	if err == nil && viewer(r).can(areaActivity, view) {
 		vendors, err = s.villas().VendorChoices(r.Context())
 	}
 	if err != nil {
 		writeFailure(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"activities": list, "vendors": vendors})
+	writeJSON(w, http.StatusOK, map[string]any{"activities": trimActivities(viewer(r), list), "vendors": vendors})
 }
 
 // pathNumber membaca nomor lain di alamat selain id.

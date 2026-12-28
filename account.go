@@ -352,7 +352,11 @@ func (s *server) writeAccounts(w http.ResponseWriter, r *http.Request, err error
 		writeFailure(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"accounts": list, "staff": staff, "types": accessTypes})
+	access := map[string]map[string]string{}
+	for _, role := range accessTypes {
+		access[role] = accessOf(role)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"accounts": list, "staff": staff, "types": accessTypes, "areas": accessAreas, "access": access})
 }
 
 func (s *server) listAccounts(w http.ResponseWriter, r *http.Request, _ User) {
@@ -429,5 +433,5 @@ func (s *server) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user.MustChange = false
-	writeJSON(w, http.StatusOK, map[string]User{"user": user})
+	writeJSON(w, http.StatusOK, map[string]User{"user": user.withAccess()})
 }

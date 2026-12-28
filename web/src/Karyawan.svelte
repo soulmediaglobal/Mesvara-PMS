@@ -6,6 +6,7 @@
   import PositionPage from './PositionPage.svelte';
   import RecruitPage from './RecruitPage.svelte';
   import Recruits from './Recruits.svelte';
+  import { edits, reads } from './access.svelte.js';
   import { EMPLOYEE_STATUSES, api, problem } from './shared.js';
 
   let { path, open, go } = $props();
@@ -56,6 +57,9 @@
 </script>
 
 {#snippet row(e)}
+          {#if !reads('karyawan')}
+          <div class={['person', 'brief', !e.active && 'off']}><div><h3>{e.name}</h3><p class="soft">{e.owner ? 'Owner Mesvara' : e.position || 'Posisi belum diisi'}</p></div><p>{e.phone || '-'}</p><p class={e.active ? 'good' : 'warn'}>{e.active ? 'Aktif' : 'Nonaktif'}</p></div>
+          {:else}
           <a class={['person', !e.active && 'off']} href="{BASE}/{e.id}" onclick={(event) => open(event, `${BASE}/${e.id}`)}>
             <div><h3>{e.name}</h3><p class="soft">{e.owner ? 'Owner Mesvara' : e.position || 'Posisi belum diisi'}</p></div>
             <div><p>{e.phone || '-'}</p>{#if !e.owner}<p class="soft">{e.status || 'Status kerja belum diisi'}</p>{/if}</div>
@@ -63,23 +67,26 @@
             <p class={e.active ? 'good' : 'warn'}>{e.active ? 'Aktif' : 'Nonaktif'}</p>
             <span class="more">Lihat detail</span>
           </a>
+          {/if}
 {/snippet}
 
 <div class="cfg">
   {#if id === 'rekrutmen'}
     {#if recruit}<a class="back" href="{BASE}/rekrutmen" onclick={(e) => open(e, `${BASE}/rekrutmen`)}><span aria-hidden="true">←</span> Kembali ke daftar calon</a>
-    {:else}<div class="top"><h1>Rekrutmen</h1><a class="gold" href="{BASE}/rekrutmen/baru" onclick={(e) => open(e, `${BASE}/rekrutmen/baru`)}>Tambah calon karyawan</a></div>{/if}
+    {:else}<div class="top"><h1>Rekrutmen</h1>{#if edits('rekrutmen')}<a class="gold" href="{BASE}/rekrutmen/baru" onclick={(e) => open(e, `${BASE}/rekrutmen/baru`)}>Tambah calon karyawan</a>{/if}</div>{/if}
   {:else if id === 'posisi'}<div class="top"><h1>Setting Posisi Karyawan</h1></div>
   {:else if id}<a class="back" href={BASE} onclick={(e) => open(e, BASE)}><span aria-hidden="true">←</span> Kembali ke daftar</a>
-  {:else}<div class="top"><h1>Karyawan</h1>{#if !adding}<div class="do"><button type="button" class="edge" onclick={() => { adding = true; flash = ''; }}>Tambah yang sudah bekerja</button><a class="gold" href="{BASE}/rekrutmen/baru" onclick={(e) => open(e, `${BASE}/rekrutmen/baru`)}>Rekrut karyawan baru</a></div>{/if}</div>{/if}
+  {:else}<div class="top"><h1>Karyawan</h1>{#if !adding && edits('karyawan')}<div class="do"><button type="button" class="edge" onclick={() => { adding = true; flash = ''; }}>Tambah yang sudah bekerja</button><a class="gold" href="{BASE}/rekrutmen/baru" onclick={(e) => open(e, `${BASE}/rekrutmen/baru`)}>Rekrut karyawan baru</a></div>{/if}</div>{/if}
   {#if flash}<p class="flash" role="status">{flash}</p>{/if}
 
   {#if error}
     <p class="notice" role="alert">{error} <button type="button" onclick={load}>Coba lagi</button></p>
   {:else if id === 'rekrutmen'}
-    {#if data && recruit}<RecruitPage id={recruit} positions={data.positions} {employees} {open} {go} />{:else if data}<Recruits {open} />{/if}
+    {#if data && recruit === 'baru' && !edits('rekrutmen')}<p class="notice">Akun ini hanya bisa melihat data rekrutmen.</p>{:else if data && recruit}<RecruitPage id={recruit} positions={data.positions} {employees} {open} {go} />{:else if data}<Recruits {open} />{/if}
   {:else if id === 'posisi'}
     {#if data}<PositionPage positions={data.positions} onSaved={saved} onReload={load} />{/if}
+  {:else if id && !reads('karyawan')}
+    <p class="notice">Akun ini tidak punya akses ke detail karyawan.</p>
   {:else if id && person}
     {#key person.id}<EmployeePage employee={person} positions={data.positions} {open} onSaved={saved} onReload={load} />{/key}
   {:else if id && data}
@@ -88,7 +95,7 @@
     {#if adding}<EmployeeForm positions={data.positions} onSaved={saved} onReload={load} onCancel={() => (adding = false)} />{/if}
     {#if employees.length}
       <div class="sum">
-        <section><p class="soft">Karyawan aktif</p><p class="big">{active.length}</p><p class="soft">{counts.map(([name, n]) => `${name} ${n}`).join(' · ')}</p></section>
+        <section><p class="soft">Karyawan aktif</p><p class="big">{active.length}</p>{#if reads('karyawan')}<p class="soft">{counts.map(([name, n]) => `${name} ${n}`).join(' · ')}</p>{/if}</section>
         <section>
           <p class="soft">Property yang timnya belum lengkap</p>
           {#if data.gaps.length}
@@ -96,7 +103,7 @@
           {:else}<p class="good all">Semua property sudah punya PIC Utama dan Cleaning Service.</p>{/if}
         </section>
       </div>
-      <label class="find"><span>Cari</span><input type="search" bind:value={search} placeholder="Nama, posisi, atau property" autocomplete="off" /></label>
+      <label class="find"><span>Cari</span><input type="search" bind:value={search} placeholder={reads('karyawan') ? 'Nama, posisi, atau property' : 'Nama atau posisi'} autocomplete="off" /></label>
       {#if owners.length}
         <h2>Owner Mesvara</h2>
         <div class="list">{#each owners as e (e.id)}{@render row(e)}{/each}</div>

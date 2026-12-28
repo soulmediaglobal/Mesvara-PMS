@@ -477,7 +477,7 @@ func (s *server) writeCandidate(w http.ResponseWriter, r *http.Request, id int64
 		writeFailure(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"candidate": c, "banks": banks})
+	writeJSON(w, http.StatusOK, map[string]any{"candidate": trimCandidate(viewer(r), c), "banks": banks})
 }
 
 func (s *server) saveCandidate(w http.ResponseWriter, r *http.Request, user User) {

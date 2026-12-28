@@ -7,6 +7,7 @@
   import ProfilePeople from './ProfilePeople.svelte';
   import ProfilePlace from './ProfilePlace.svelte';
   import ProfileWallets from './ProfileWallets.svelte';
+  import { reads } from './access.svelte.js';
   import { api, page, problem } from './shared.js';
 
   let { property, home, open, onSaved, onReload } = $props();
@@ -32,10 +33,10 @@
   <p class="notice" role="alert">{error} <button type="button" onclick={load}>Coba lagi</button></p>
 {:else if options}
   <div class="parts">
-    <section><ProfilePeople {property} {ed} /><ProfileAccounts {property} {ed} banks={options.banks} /><OwnerCapital {property} {ed} {home} {open} /></section>
+    <section><ProfilePeople {property} {ed} />{#if reads('profile')}<ProfileAccounts {property} {ed} banks={options.banks} /><OwnerCapital {property} {ed} {home} {open} />{/if}</section>
     <section><ProfilePlace {property} {ed} {options} /></section>
     <section><ProfileListings {property} {ed} otas={options.otas} /></section>
-    <section><ProfileWallets {property} {ed} /></section>
+    {#if reads('profile')}<section><ProfileWallets {property} {ed} /></section>{/if}
   </div>
 {/if}
 

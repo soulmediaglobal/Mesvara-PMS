@@ -5,6 +5,7 @@
   import PhotoPicker from './PhotoPicker.svelte';
   import PickOrType from './PickOrType.svelte';
   import StatusBar from './StatusBar.svelte';
+  import { edits, reads } from './access.svelte.js';
   import { APPLY_SOURCES, EMPLOYEE_STATUSES, OUTCOMES, RECRUIT_STAGES, addMonths, api, candidateLack, day, explain, minute, ownerNotes, page, problem, readNumber, recruitSkip, thousands, today } from './shared.js';
 
   let { id, positions, employees, open, go } = $props();
@@ -34,7 +35,8 @@
   let changed = $derived(!!form && JSON.stringify(form) !== before);
   let stage = $derived(c?.stage ?? 1);
   let hired = $derived(stage === 6);
-  let locked = $derived(!!c?.outcome || (hired && selected < 4)); // tahap 1 sampai 3 jadi catatan setelah aktif
+  let may = $derived(edits('rekrutmen'));
+  let locked = $derived(!may || !!c?.outcome || (hired && selected < 4)); // tahap 1 sampai 3 jadi catatan setelah aktif
   let missing = $derived(form ? candidateLack(form, stage) : []);
   let skip = $derived(recruitSkip(form?.status));
   let following = $derived(stage === 1 && skip.length ? 3 : stage === 4 && skip.length ? 6 : stage + 1);
@@ -131,7 +133,9 @@
 {/snippet}
 {#snippet files(key, label, max, optional = false)}
   <div class="field wide"><span>{label}{#if optional}<em>&nbsp;(opsional)</em>{/if}</span>
-    {#if locked}
+    {#if !reads('rekrutmen')}
+      <p class="links">Hanya Admin yang bisa membuka file ini.</p>
+    {:else if locked}
       <p class="links">{#each form[key] as f, n (f)}<a href="/api/berkas/{f}" target="_blank" rel="noopener">{names[f] ?? `${label} ${n + 1}`}</a>{:else}Belum ada file{/each}</p>
     {:else}
       <PhotoPicker to="/api/berkas" from="/api/berkas" pdf photos={form[key]} {max} {label} text="Unggah PDF atau foto" {names} bind:busy={busy[key]} onNamed={(f, name) => (names[f] = name)} onChange={(list) => (form[key] = list)} />
@@ -147,12 +151,12 @@
 {:else if form}
   <div class="top">
     <div><h1>{c ? c.name : 'Calon karyawan baru'}</h1>{#if c}<p class="sub">{c.position || 'Posisi belum dipilih'}{c.status ? `, ${c.status}` : ''}</p>{/if}</div>
-    {#if c && !hired && !c.outcome && !stopping}<button type="button" class="edge" onclick={() => (stopping = { outcome: '', reason: '' })}>Hentikan proses</button>{/if}
+    {#if may && c && !hired && !c.outcome && !stopping}<button type="button" class="edge" onclick={() => (stopping = { outcome: '', reason: '' })}>Hentikan proses</button>{/if}
   </div>
 
   {#if c?.outcome}
     <div class="notice ended"><p><b>{c.outcome}</b>{c.outcomeReason ? `: ${c.outcomeReason}` : ''}</p>
-      <button type="button" disabled={saving} onclick={() => setOutcome('', '', 'Proses dilanjutkan.')}>Lanjutkan lagi prosesnya</button></div>
+      {#if may}<button type="button" disabled={saving} onclick={() => setOutcome('', '', 'Proses dilanjutkan.')}>Lanjutkan lagi prosesnya</button>{/if}</div>
   {/if}
   {#if stopping}
     <form class="vf box" novalidate onsubmit={(e) => { e.preventDefault(); stop(); }}>

@@ -13,30 +13,34 @@
   import PriceTab from './PriceTab.svelte';
   import RoomsTab from './RoomsTab.svelte';
   import TeamTab from './TeamTab.svelte';
+  import { edits, reads, sees } from './access.svelte.js';
   import { shrink } from './photo.js';
   import { agreementNotice, api, operationalStatus, page, problem, thousands, today } from './shared.js';
 
   // Nama dan urutan tab dari Ray. path kosong berarti tab yang terbuka pertama.
-  const TABS = [
-    { label: 'Intisari', path: 'intisari' },
-    { label: 'Profile', path: '' },
-    { label: 'Ruangan dan Fasilitas', path: 'ruangan' },
-    { label: 'Pengaturan Harga Sewa', path: 'harga' },
-    { label: 'Tim Pengelola', path: 'tim' },
-    { label: 'Kegiatan dan Maintenance', path: 'kegiatan' },
-    { label: 'Booking', path: 'booking' },
-    { label: 'Pencatatan Arus Kas', path: 'arus-kas' },
-    { label: 'Kelengkapan Data', path: 'kelengkapan' },
+  // area: hak akses yang dibutuhkan (access.go).
+  const ALL = [
+    { label: 'Intisari', path: 'intisari', area: 'dashboard' },
+    { label: 'Profile', path: '', area: 'profile' },
+    { label: 'Ruangan dan Fasilitas', path: 'ruangan', area: 'ruangan' },
+    { label: 'Pengaturan Harga Sewa', path: 'harga', area: 'harga' },
+    { label: 'Tim Pengelola', path: 'tim', area: 'tim' },
+    { label: 'Kegiatan dan Maintenance', path: 'kegiatan', area: 'kegiatan' },
+    { label: 'Booking', path: 'booking', area: 'booking' },
+    { label: 'Pencatatan Arus Kas', path: 'arus-kas', area: 'arus-kas' },
+    { label: 'Kelengkapan Data', path: 'kelengkapan', area: 'profile', whole: true }, // hitungannya butuh isi Profile yang lengkap
   ];
+  let TABS = $derived(ALL.filter((t) => (t.whole ? reads(t.area) : sees(t.area))));
 
   // Di HP tabnya jadi bar bawah: empat yang paling sering dibuka, sisanya di lembar "Lainnya".
-  const DOCK = [
+  const BAR = [
     { label: 'Intisari', path: 'intisari', icon: 'M4 20V11M10 20V4M16 20v-6M21 20H3' },
     { label: 'Booking', path: 'booking', icon: 'M4 6h16v14H4ZM4 10.5h16M8.5 3.5v4M15.5 3.5v4' },
     { label: 'Arus Kas', path: 'arus-kas', icon: 'M7 4v15M3.5 15.5 7 19l3.5-3.5M17 20V5M13.5 8.5 17 5l3.5 3.5' },
     { label: 'Kegiatan', path: 'kegiatan', icon: 'M5 4h14v17H5ZM8.5 9h7M8.5 13h7M8.5 17h4' },
   ];
-  const REST = TABS.filter((t) => !DOCK.some((d) => d.path === t.path));
+  let DOCK = $derived(BAR.filter((d) => TABS.some((t) => t.path === d.path)));
+  let REST = $derived(TABS.filter((t) => !DOCK.some((d) => d.path === t.path)));
 
   // tab: alamat tab, kosong untuk Profile. sub: nama ruangan, 'baru', atau kosong.
   // id: alamat property, yaitu namanya. Nomornya juga diterima, lalu alamatnya dirapikan.
@@ -65,6 +69,11 @@
     property = null;
     missing = false;
     load();
+  });
+  let now = $derived(TABS.find((t) => t.path === tab));
+  // Yang tidak boleh membuka Profile langsung dibawa ke tab pertamanya.
+  $effect(() => {
+    if (property && tab === '' && !now && TABS.length) tidy(link(TABS[0]));
   });
   $effect(() => {
     tab;
@@ -171,10 +180,10 @@
         {/if}
       </div>
       {#if property}
-        <div class="change">
+        {#if edits('profile')}<div class="change">
           <label class={['edge', uploading && 'busy']}><input type="file" accept="image/*" disabled={uploading} onchange={upload} /><span role="status">{uploading ? 'Mengunggah…' : 'Ganti foto banner'}</span></label>
           {#if bannerError}<p class="warn" role="alert">{bannerError}</p>{/if}
-        </div>
+        </div>{/if}
         <span class={['state', running && 'on']}>{running ? 'Aktif Beroperasi' : 'Belum Beroperasi'}</span>
       {/if}
     </div>
@@ -193,11 +202,15 @@
       {/each}
     </nav>
     {#if agreementNotice(property.agreementEnds)}
-      <p class="due">{agreementNotice(property.agreementEnds)}. <a href="/pendaftaran-property/{property.villaId}" onclick={(e) => open(e, `/pendaftaran-property/${property.villaId}`)}>Buka Riwayat PKS</a></p>
+      <p class="due">{agreementNotice(property.agreementEnds)}.{#if sees('pendaftaran')}{' '}<a href="/pendaftaran-property/{property.villaId}" onclick={(e) => open(e, `/pendaftaran-property/${property.villaId}`)}>Buka Riwayat PKS</a>{/if}</p>
     {/if}
     {#if flash}<p class="flash" role="status">{flash}</p>{/if}
 
-    {#if tab === 'ruangan'}
+    <!-- viewonly menyembunyikan tombol ubah (config.css). Booking mengaturnya sendiri, karena tombol kalendernya bergaya sama. -->
+    <div class={[now && now.area !== 'booking' && !edits(now.area) && 'viewonly']}>
+    {#if !now && ALL.some((t) => t.path === tab)}
+      <p class="notice">Akun ini tidak punya akses ke bagian ini.</p>
+    {:else if tab === 'ruangan'}
       <RoomsTab {property} {sub} {home} gallery={`${home}/ruangan`} {open} {go} {tidy} onSaved={saved} onReload={load} onStart={() => { flash = ''; scrollTo(0, 0); }} />
     {:else if tab === 'intisari'}
       <InsightTab {property} {home} {open} />
@@ -218,6 +231,7 @@
     {:else}
       <p class="notice">Halaman ini tidak ditemukan.</p>
     {/if}
+    </div>
   {/if}
 </div>
 
@@ -226,7 +240,7 @@
     {#each DOCK as t (t.path)}
       <a href={link(t)} aria-current={t.path === tab ? 'page' : undefined} onclick={(e) => open(e, link(t))}>{@render icon(t.icon)}{t.label}</a>
     {/each}
-    <button type="button" class={[REST.some((t) => t.path === tab) && 'now']} aria-haspopup="dialog" onclick={() => sheet.showModal()}>{@render icon('M5 12h.01M12 12h.01M19 12h.01')}Lainnya</button>
+    {#if REST.length}<button type="button" class={[REST.some((t) => t.path === tab) && 'now']} aria-haspopup="dialog" onclick={() => sheet.showModal()}>{@render icon('M5 12h.01M12 12h.01M19 12h.01')}Lainnya</button>{/if}
   </nav>
   <!-- Klik di area gelap mengenai dialog-nya sendiri, bukan isinya. -->
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
@@ -308,7 +322,7 @@
     .slim h1 { font-size: 24px; }
     .slim h1.long { font-size: 19px; }
 
-    .dock { position: fixed; right: 0; bottom: 0; left: 0; z-index: 6; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 0 4px env(safe-area-inset-bottom); background: #0f1413; border-top: 1px solid #3f3922; }
+    .dock { position: fixed; right: 0; bottom: 0; left: 0; z-index: 6; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 0 4px env(safe-area-inset-bottom); background: #0f1413; border-top: 1px solid #3f3922; }
     .dock :is(a, button) { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 60px; padding: 0; font: inherit; font-size: 12px; font-weight: 500; color: #c5c0b4; background: none; border: 0; border-top: 2px solid transparent; border-radius: 0; cursor: pointer; }
     .dock button :global(svg) { stroke-width: 3; }
     .dock :is([aria-current], .now) { font-weight: 600; color: #ebcd88; border-color: #ebcd88; }

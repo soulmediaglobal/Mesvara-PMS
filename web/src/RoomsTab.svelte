@@ -2,6 +2,7 @@
 <script>
   import ItemList from './ItemList.svelte';
   import RoomForm from './RoomForm.svelte';
+  import { edits } from './access.svelte.js';
   import { page, roomKind, roomLack } from './shared.js';
 
   // gallery: alamat galeri. sub: '' untuk galeri, 'baru' untuk ruangan baru, atau alamat ruangan.
@@ -44,7 +45,7 @@
 
 {#if sub && sub !== 'baru' && !room}
   <p class="notice">Ruangan ini tidak ditemukan. <a href={gallery} onclick={(e) => open(e, gallery)}>Lihat semua ruangan</a></p>
-{:else if sub === 'baru' || editing}
+{:else if (sub === 'baru' || editing) && edits('ruangan')}
   {#key sub}
     <RoomForm {property} {room} onSaved={saved} onReload={() => { editing = false; onReload(); }}
       onCancel={() => { if (room) editing = false; else go(gallery); }} />
@@ -68,7 +69,7 @@
   <section class="part">{#key room.id}<ItemList {property} {room} {rooms} {onSaved} {onReload} />{/key}</section>
 {:else}
   <section>
-    <div class="top"><h2>Ruangan</h2><a class="edge" href="{home}/ruangan/baru" onclick={(e) => open(e, `${home}/ruangan/baru`)}>Tambah ruangan</a></div>
+    <div class="top"><h2>Ruangan</h2><a class="edge" data-edit href="{home}/ruangan/baru" onclick={(e) => open(e, `${home}/ruangan/baru`)}>Tambah ruangan</a></div>
     {#if rooms.length}
       <div class="rooms">
         {#each rooms as r (r.id)}

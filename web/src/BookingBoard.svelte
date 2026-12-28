@@ -3,7 +3,7 @@
   import { between, shift } from './bookingStats.js';
   import { day, today } from './shared.js';
 
-  // bookings: yang tidak dibatalkan. units: yang bisa disewa sesuai cara sewa, null berarti utuh.
+  // bookings: yang tidak dibatalkan. units: yang bisa disewa sesuai cara sewa, null berarti utuh. onAdd kosong: hanya dilihat.
   let { bookings, units, from, on, picked, roomName, title, onAdd, onOpen, onMove } = $props();
 
   const DAYS = 14;
@@ -42,14 +42,14 @@
   <button type="button" class="edge" onclick={() => onMove(shift(from, DAYS))}>14 hari berikutnya</button>
   <label>Mulai tanggal <input type="date" value={from} onchange={(e) => e.currentTarget.value && onMove(e.currentTarget.value)} /></label>
 </div>
-<p class="soft hint">Klik kotak kosong untuk mencatat booking, atau klik nama tamu untuk melihat datanya.</p>
+<p class="soft hint">{onAdd ? 'Klik kotak kosong untuk mencatat booking, atau klik nama tamu untuk melihat datanya.' : 'Klik nama tamu untuk melihat datanya.'}</p>
 <div class="scroll">
   <div class="calendar">
     <div class="lane">{#each days as d (d.date)}<div class={['day', d.weekend && 'weekend', d.date === today() && 'today', d.date === on && 'on']} style:grid-column={d.col}><span>{d.week}</span><b>{d.number}</b><small>{d.month}</small></div>{/each}</div>
     {#each lanes as u (u.id)}
       <div class="lane">
         <p class="unit">{u.name}</p>
-        {#each days as d (d.date)}<button type="button" class="cell" style:grid-column={d.col} aria-label="Catat booking {u.name}, {day(d.date)}" onclick={() => onAdd(u.id, d.date)}></button>{/each}
+        {#each days as d (d.date)}{#if onAdd}<button type="button" class="cell" style:grid-column={d.col} aria-label="Catat booking {u.name}, {day(d.date)}" onclick={() => onAdd(u.id, d.date)}></button>{:else}<span class="cell" style:grid-column={d.col}></span>{/if}{/each}
         {#each u.runs as r (r[0])}<div class="shut" style:grid-column={span(...r)} title="Tertutup otomatis">{r[1] > r[0] ? 'Tertutup' : ''}</div>{/each}
         {#each u.bars as { b, at } (b.id)}<button type="button" class={['bar', b.kind, b.id === picked && 'picked']} style:grid-column={at} title={title(b)} aria-pressed={b.id === picked} onclick={() => onOpen(b.id)}>{title(b)}</button>{/each}
       </div>

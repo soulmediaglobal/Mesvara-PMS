@@ -3,6 +3,7 @@
   import PriceListings from './PriceListings.svelte';
   import PriceLog from './PriceLog.svelte';
   import SaveBar from './SaveBar.svelte';
+  import { edits } from './access.svelte.js';
   import { PRICES, RENT_MODES, api, explain, page, priceRows, readNumber, rupiah, thousands } from './shared.js';
 
   let { property, cover, home, open, onSaved, onReload } = $props();
@@ -53,7 +54,7 @@
 <section>
   <div class="top">
     <h2>Cara sewa</h2>
-    <fieldset disabled={saving || !!form || otaEditing}>
+    <fieldset disabled={saving || !!form || otaEditing || !edits('harga')}>
       <legend>Cara sewa</legend>
       {#each RENT_MODES as m (m.key)}
         <label class={property.rentMode === m.key && 'on'}><input type="radio" name="cara-sewa" value={m.key} checked={property.rentMode === m.key}

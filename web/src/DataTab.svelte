@@ -27,7 +27,7 @@
   {/each}
   {#if next}
     <div class="ask"><b>{next.name}: {roomLack(next).toLowerCase()}</b><p>Tiap ruangan butuh minimal satu foto.</p></div>
-    <a class="gold" href="{home}/ruangan/{next.slug}" onclick={(e) => open(e, `${home}/ruangan/${next.slug}`)}>Lengkapi {next.name}</a>
+    <a class="gold" data-edit href="{home}/ruangan/{next.slug}" onclick={(e) => open(e, `${home}/ruangan/${next.slug}`)}>Lengkapi {next.name}</a>
   {/if}
 </section>
 

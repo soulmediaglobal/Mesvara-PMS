@@ -27,8 +27,10 @@ func (s *server) staff(next func(http.ResponseWriter, *http.Request, User)) http
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "tidak punya akses"})
 		case user.MustChange:
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "ganti password awal dulu"})
+		case !user.allowed(r.Pattern):
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "tidak punya akses"})
 		default:
-			next(w, s.audited(r, user), user)
+			next(w, s.audited(withViewer(r, user), user), user)
 		}
 	}
 }
@@ -83,6 +85,9 @@ func (s *server) options(w http.ResponseWriter, r *http.Request, _ User) {
 		serverError(w, err)
 		return
 	}
+	if !viewer(r).can(areaRegistration, view) { // rekening tujuan transfer hanya dipakai di Pendaftaran
+		accounts = nil
+	}
 	sources, err := s.villas().RequestSources(r.Context())
 	if err != nil {
 		serverError(w, err)
@@ -122,7 +127,7 @@ func (s *server) listUnits(w http.ResponseWriter, r *http.Request, _ User) {
 		serverError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"properties": list})
+	writeJSON(w, http.StatusOK, map[string]any{"properties": trimUnits(viewer(r), list)})
 }
 
 func (s *server) getVilla(w http.ResponseWriter, r *http.Request, _ User) {

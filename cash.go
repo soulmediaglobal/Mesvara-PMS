@@ -1099,7 +1099,7 @@ func (s *server) writeCash(w http.ResponseWriter, r *http.Request, unitID int64,
 		writeFailure(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"cash": book})
+	writeJSON(w, http.StatusOK, map[string]any{"cash": trimCash(viewer(r), book)})
 }
 
 func (s *server) getCash(w http.ResponseWriter, r *http.Request, _ User) {

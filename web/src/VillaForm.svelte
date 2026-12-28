@@ -9,11 +9,13 @@
   import AgreementForm from './AgreementForm.svelte';
   import ReadinessForm from './ReadinessForm.svelte';
   import LiveForm from './LiveForm.svelte';
+  import { edits } from './access.svelte.js';
   import StageDate from './StageDate.svelte';
   import './form.css';
   import { STAGES, api, activeChoices, minute, page, problem, readNumber, thousands, today as todayWIB } from './shared.js';
 
   let { id, options, open, go, base } = $props();
+  let may = $derived(edits('pendaftaran'));
 
   const EMPTY = {
     running: false, sourceId: null, source: '', requestedOn: '',
@@ -224,6 +226,8 @@
 
   {#if message && selected > 1 && selected === stage}<p class="message" role="status">{message}</p>{/if}
 
+  {#if !may}<p class="message">Akun ini hanya bisa melihat, tidak bisa mengubah.</p>{/if}
+  <fieldset class="whole" disabled={!may}>
   {#if selected < stage}
     {#key selected}<StageDate {id} {villa} stage={selected} onSaved={(data) => stageSaved(data, '')} onReload={reload} />{/key}
   {/if}
@@ -394,6 +398,7 @@
       </div>
     </form>
   {/if}
+  </fieldset>
 {/if}
 </div>
 

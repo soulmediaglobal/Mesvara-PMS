@@ -383,7 +383,7 @@ func (s *server) writeEmployees(w http.ResponseWriter, r *http.Request, err erro
 		writeFailure(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"employees": list, "gaps": gaps, "positions": positions})
+	writeJSON(w, http.StatusOK, map[string]any{"employees": trimEmployees(viewer(r), list), "gaps": gaps, "positions": positions})
 }
 
 // writeFailure menjawab kesalahan yang umum dari penyimpanan.

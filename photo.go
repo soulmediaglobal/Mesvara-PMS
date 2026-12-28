@@ -128,6 +128,17 @@ func (s *server) writeFile(ctx context.Context, w http.ResponseWriter, data []by
 }
 
 func (s *server) getPhoto(w http.ResponseWriter, r *http.Request, _ User) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if ok, err := s.fileAllowed(r, id); err != nil {
+		serverError(w, err)
+		return
+	} else if !ok {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "tidak punya akses"})
+		return
+	}
 	s.sendFile(w, r, "villa_files")
 }
 

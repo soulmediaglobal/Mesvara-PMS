@@ -1,5 +1,6 @@
 <script>
   import VillaForm from './VillaForm.svelte';
+  import { edits } from './access.svelte.js';
   import { STAGES, api, day, placeName, problem } from './shared.js';
 
   let { path, open, go } = $props();
@@ -40,12 +41,14 @@
 
 {#if error}
   <p class="notice" role="alert">{error} <button type="button" onclick={load}>Coba lagi</button></p>
+{:else if id === 'baru' && !edits('pendaftaran')}
+  <p class="notice">Akun ini hanya bisa melihat Pendaftaran Property.</p>
 {:else if id && options}
   {#key id}<VillaForm {id} {options} {open} {go} base={BASE} />{/key}
 {:else if !id && villas && options}
   <div class="top">
     <h1>Pendaftaran Property</h1>
-    <a class="primary" href="{BASE}/baru" onclick={(e) => open(e, `${BASE}/baru`)}>Daftarkan Property</a>
+    {#if edits('pendaftaran')}<a class="primary" href="{BASE}/baru" onclick={(e) => open(e, `${BASE}/baru`)}>Daftarkan Property</a>{/if}
   </div>
   {#if villas.length}
     <div class="tools">

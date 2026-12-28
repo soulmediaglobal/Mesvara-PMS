@@ -1,6 +1,7 @@
 <!-- Daftar property yang siap operasional, satu baris per property. Halaman konfigurasinya ada di PropertyConfig.svelte. -->
 <script>
   import PropertyConfig from './PropertyConfig.svelte';
+  import { sees } from './access.svelte.js';
   import { agreementNotice, api, operationalStatus, problem, thousands } from './shared.js';
 
   let { path, open, go, tidy } = $props();
@@ -38,19 +39,19 @@
   <p class="notice" role="alert">{error} <button type="button" onclick={load}>Coba lagi</button></p>
 {:else if properties?.length}
   <div class="tools">
-    <label><span>Cari</span><input type="search" bind:value={search} placeholder="Nama property atau pemilik" autocomplete="off" /></label>
+    <label><span>Cari</span><input type="search" bind:value={search} placeholder={sees('profile') ? 'Nama property atau pemilik' : 'Nama property'} autocomplete="off" /></label>
   </div>
   {#if shown.length}
     <table>
-      <thead><tr><th>Nama Property</th><th>Nama Pemilik</th><th>Jumlah Kamar</th><th>Status</th><th><span class="hidden">Konfigurasi</span></th></tr></thead>
+      <thead><tr><th>Nama Property</th>{#if sees('profile')}<th>Nama Pemilik</th>{/if}<th>Jumlah Kamar</th><th>Status</th><th><span class="hidden">Konfigurasi</span></th></tr></thead>
       <tbody>
         {#each shown as p (p.id)}
           <tr>
             <td class="name"><b>{p.name}</b>{#if p.kind}<small>{p.kind}</small>{/if}</td>
-            <td data-label="Nama Pemilik">{p.ownerName || '-'}</td>
+            {#if sees('profile')}<td data-label="Nama Pemilik">{p.ownerName || '-'}</td>{/if}
             <td data-label="Jumlah Kamar">{rooms(p)}</td>
-            <td class="status" data-label="Status"><div>{operationalStatus(p.operationalOn)}{#if agreementNotice(p.agreementEnds)}<a class="due" href="/pendaftaran-property/{p.villaId}" onclick={(e) => open(e, `/pendaftaran-property/${p.villaId}`)}>{agreementNotice(p.agreementEnds)}</a>{/if}</div></td>
-            <td class="action"><a class="button" href="{BASE}/{p.slug}" aria-label="Konfigurasi {p.name}" onclick={(e) => open(e, `${BASE}/${p.slug}`)}>Konfigurasi</a></td>
+            <td class="status" data-label="Status"><div>{operationalStatus(p.operationalOn)}{#if sees('pendaftaran') && agreementNotice(p.agreementEnds)}<a class="due" href="/pendaftaran-property/{p.villaId}" onclick={(e) => open(e, `/pendaftaran-property/${p.villaId}`)}>{agreementNotice(p.agreementEnds)}</a>{/if}</div></td>
+            <td class="action"><a class="button" href="{BASE}/{p.slug}" aria-label="{sees('profile') ? 'Konfigurasi' : 'Buka'} {p.name}" onclick={(e) => open(e, `${BASE}/${p.slug}`)}>{sees('profile') ? 'Konfigurasi' : 'Buka'}</a></td>
           </tr>
         {/each}
       </tbody>

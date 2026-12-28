@@ -1,6 +1,7 @@
 <!-- Halaman satu karyawan: data, penugasan sekarang, dan riwayatnya. -->
 <script>
   import EmployeeForm from './EmployeeForm.svelte';
+  import { edits, reads, sees } from './access.svelte.js';
   import { api, day, explain } from './shared.js';
 
   let { employee: e, positions, open, onSaved, onReload } = $props();
@@ -40,7 +41,7 @@
 
 <div class="top">
   <div><h1>{e.name}</h1><p class="sub">{e.owner ? 'Owner Mesvara' : e.position || 'Posisi belum diisi'} <span class={['tag', !e.active && 'plain']}>{e.active ? 'Aktif' : 'Nonaktif'}</span></p></div>
-  {#if !mode}
+  {#if !mode && edits('karyawan')}
     <div class="do"><button type="button" class="edge" onclick={() => (mode = 'ubah')}>Ubah data</button>
       <button type="button" class="edge" disabled={busy} onclick={() => (e.active ? (mode = 'nonaktif') : activate())}>{e.active ? 'Nonaktifkan' : 'Aktifkan lagi'}</button></div>
   {/if}
@@ -56,7 +57,7 @@
     {#if e.username}{@render line('Akun login', e.username)}{/if}
     {#if !e.owner}{@render line('Status kerja', e.status)}
     {@render line('Tanggal masuk', e.joinedOn && day(e.joinedOn))}{/if}
-    {#if e.candidateId}<p class="line"><span class="soft">Rekrutmen</span><a class="from" href="/karyawan/rekrutmen/{e.candidateId}" onclick={(event) => open(event, `/karyawan/rekrutmen/${e.candidateId}`)}>CV, KTP, dan kontrak</a></p>{/if}
+    {#if e.candidateId && sees('rekrutmen')}<p class="line"><span class="soft">Rekrutmen</span><a class="from" href="/karyawan/rekrutmen/{e.candidateId}" onclick={(event) => open(event, `/karyawan/rekrutmen/${e.candidateId}`)}>{reads('rekrutmen') ? 'CV, KTP, dan kontrak' : 'Gaji dan data kontrak'}</a></p>{/if}
     {#if !e.active}{@render line('Tanggal keluar', e.leftOn && day(e.leftOn))}{/if}
   </section>
   <section>

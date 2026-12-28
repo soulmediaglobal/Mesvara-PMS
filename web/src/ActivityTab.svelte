@@ -2,6 +2,7 @@
 <script>
   import PhotoPicker from './PhotoPicker.svelte';
   import SaveBar from './SaveBar.svelte';
+  import { edits, reads } from './access.svelte.js';
   import { activeChoices, api, explain, page, problem, readNumber, rupiah, thousands, today } from './shared.js';
 
   let { property } = $props();
@@ -42,7 +43,7 @@
     vendors = data.vendors;
   }
   load();
-  api('GET', `/api/property/${property.id}/arus-kas`).then(({ status, data }) => { if (status === 200) book = data.cash; });
+  if (edits('kegiatan')) api('GET', `/api/property/${property.id}/arus-kas`).then(({ status, data }) => { if (status === 200) book = data.cash; });
   let pockets = $derived((book?.pockets ?? []).filter((p) => p.kind !== 'ota' && (p.active || p.id === form?.pocketId)));
 
   const monthName = (m) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('id-ID', { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -162,7 +163,7 @@
           <p class="date"><b>{part(a.doneOn, { day: 'numeric' })}</b><span class="soft">{part(a.doneOn, { month: 'short', year: 'numeric' })}</span></p>
           <div class="what"><h3>{a.description}</h3>{#if a.vendorName}<p class="soft">{a.vendorName}</p>{/if}
             {#if a.proof}<a href="/api/foto/{a.proof}" target="_blank" rel="noopener">Lihat bukti</a>{:else if a.cost}<p class="warn">Bukti belum ada</p>{/if}</div>
-          <div class="cost"><b>{a.cost ? rupiah.format(spent(a)) : 'Tanpa biaya'}</b>{#if a.fee}<span class="soft">{a.feeAdded ? 'Termasuk' : 'Dipotong'} biaya transfer {rupiah.format(a.fee)}</span>{/if}{#if a.cost}<span class="soft">Ditanggung {a.payer === 'Kas Operasional Property' ? a.payer : a.payer.toLowerCase()}</span>{/if}</div>
+          {#if reads('kegiatan')}<div class="cost"><b>{a.cost ? rupiah.format(spent(a)) : 'Tanpa biaya'}</b>{#if a.fee}<span class="soft">{a.feeAdded ? 'Termasuk' : 'Dipotong'} biaya transfer {rupiah.format(a.fee)}</span>{/if}{#if a.cost}<span class="soft">Ditanggung {a.payer === 'Kas Operasional Property' ? a.payer : a.payer.toLowerCase()}</span>{/if}</div>{/if}
           <div class="do"><button type="button" class="edge" aria-label="Ubah {a.description}" onclick={() => { edit(a); scrollTo({ top: 150, behavior: 'smooth' }); }}>Ubah</button><button type="button" class="edge" disabled={saving} aria-label="Hapus {a.description}" onclick={() => remove(a)}>Hapus</button></div>
         </article>
       {:else}
@@ -172,7 +173,7 @@
       <p class="notice">Belum ada kegiatan. Catat setelah dikerjakan, misalnya ganti sprei, servis kolam, atau isi voucher listrik.</p>
     {/if}
   </section>
-  {#if list?.length}
+  {#if list?.length && reads('kegiatan')}
     <section class="right">
       <h2>Biaya tercatat</h2>
       <p class="soft">{month ? monthName(month) : 'Semua bulan'}</p>

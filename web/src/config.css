@@ -6,6 +6,9 @@
   h3 { font-size: 17px; }
   :is(a, button, input, select, textarea):focus-visible { outline: 2px solid #ebcd88; outline-offset: 2px; }
 
+  /* Akun yang hanya boleh melihat: tombol ubah hilang. Server tetap menolaknya. */
+  .viewonly :is(button.edge, button.gold, button.text, [data-edit]) { display: none; }
+
   .back { display: inline-flex; align-items: center; gap: 10px; width: fit-content; min-height: 40px; font-size: 14px; font-weight: 500; }
   .back:hover { color: #ebcd88; }
   .notice { padding: 16px 18px; font-size: 14px; color: #d4cfc3; background: #11181a; border: 1px solid #3b4240; border-radius: 12px; }

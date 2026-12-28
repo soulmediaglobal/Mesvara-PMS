@@ -1,4 +1,4 @@
-<!-- Menu Manajemen Pengguna: akun login dari pegawai atau pengguna baru, dan sub menu Hak Akses yang belum diatur. -->
+<!-- Menu Manajemen Pengguna: akun login dari pegawai atau pengguna baru, dan sub menu Hak Akses (isinya dari access.go). -->
 <script>
   import './config.css';
   import './form.css';
@@ -33,6 +33,7 @@
   }
   load();
 
+  const LEVELS = { ubah: 'Ubah', lihat: 'Lihat', sebagian: 'Lihat sebagian' };
   const typeName = (role) => (role === 'super_admin' ? 'Super Admin' : role);
   let words = $derived(search.toLowerCase().split(/\s+/).filter(Boolean));
   let shown = $derived((data?.accounts ?? []).filter((a) => words.every((w) => `${a.name} ${a.username} ${a.email} ${typeName(a.role)}`.toLowerCase().includes(w))));
@@ -122,13 +123,20 @@
   {#if error}
     <p class="notice" role="alert">{error} <button type="button" onclick={load}>Coba lagi</button></p>
   {:else if data && access}
-    <p class="soft about">Belum diatur. Sementara semua jenis akses bisa membuka semua menu, kecuali Manajemen Pengguna yang hanya untuk Super Admin dan Admin.</p>
-    <div class="list">
-      {#each data.types as t (t)}
-        {@const n = data.accounts.filter((a) => a.role === t && a.active).length}
-        <div class="access"><div><h3>{t}</h3><p class="soft">{n ? `${n} pengguna aktif` : 'Belum ada pengguna'}</p></div><span class="tag plain">Belum diatur</span></div>
-      {/each}
+    <p class="soft about">Yang bisa dibuka tiap jenis akun. Server menolak semua yang tidak tertulis di sini, termasuk lewat alamat langsung. Pembagiannya diubah lewat kode, belum dari halaman ini.</p>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Bagian</th>{#each data.types as t (t)}<th>{t}<small>{data.accounts.filter((a) => a.role === t && a.active).length} pengguna aktif</small></th>{/each}</tr></thead>
+        <tbody>
+          {#each data.areas as area (area.key)}
+            <tr><th>{area.name}</th>
+              {#each data.types as t (t)}{@const level = data.access[t][area.key]}
+                <td class={level ?? 'none'}>{LEVELS[level] ?? '-'}{#if area.notes?.[t]}<small>{area.notes[t]}</small>{/if}</td>{/each}</tr>
+          {/each}
+        </tbody>
+      </table>
     </div>
+    <p class="soft about after">r00t bisa membuka semuanya. "Staf Lain" sengaja belum bisa membuka apa pun sampai isinya ditentukan.</p>
   {:else if data}
     {#if form}
       <form class="vf box" novalidate onsubmit={save}>
@@ -195,12 +203,20 @@
   .list { overflow: hidden; background: rgb(15 20 19 / 0.93); border: 1px solid #3f3922; border-radius: 12px; }
   .list .notice { border: 0; }
   .person { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.9fr) minmax(0, 1.3fr) minmax(0, 340px); gap: 8px 18px; align-items: center; padding: 14px 18px; font-size: 14px; overflow-wrap: anywhere; }
-  .person + .person, .access + .access { border-top: 1px solid #2f2c1e; }
+  .person + .person { border-top: 1px solid #2f2c1e; }
   .do { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
   .do .edge { padding: 0 11px; font-size: 13px; }
   .off :is(h3, p:not(.warn)) { color: #9d9a91; }
-  .access { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; }
-  .access .tag { white-space: nowrap; }
+  .scroll { overflow-x: auto; background: rgb(15 20 19 / 0.93); border: 1px solid #3f3922; border-radius: 12px; }
+  table { width: 100%; min-width: 860px; border-collapse: collapse; font-size: 14px; }
+  :is(th, td) { padding: 12px 14px; text-align: left; vertical-align: top; }
+  thead th { font-size: 13px; font-weight: 600; color: #ebcd88; }
+  tbody th { position: sticky; left: 0; font-weight: 600; background: #0f1413; }
+  tbody tr { border-top: 1px solid #2f2c1e; }
+  :is(th, td) small { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: #aaa599; }
+  .ubah { font-weight: 600; color: #f0d99f; }
+  .none { color: #77766f; }
+  .after { margin-top: 14px; }
   @media (max-width: 1000px) {
     .person { grid-template-columns: minmax(0, 1fr); }
     .do { justify-content: flex-start; }

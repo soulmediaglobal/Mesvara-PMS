@@ -2,17 +2,22 @@
   import Login from './Login.svelte';
   import Dashboard from './Dashboard.svelte';
   import NewPassword from './NewPassword.svelte';
+  import { setAccess } from './access.svelte.js';
 
   let status = $state('memuat'); // memuat | keluar | masuk | gangguan
   let expired = $state(false);
   let user = $state.raw(null);
+  function use(latest) {
+    setAccess(latest);
+    user = latest;
+  }
 
   async function check() {
     try {
       const res = await fetch('/api/me');
       if (status === 'keluar') return; // sudah keluar selagi pengecekan berjalan
       if (res.ok) {
-        user = (await res.json()).user;
+        use((await res.json()).user);
         status = 'masuk';
       } else if (res.status === 401) {
         expired = (await res.json()).expired || status === 'masuk';
@@ -37,11 +42,11 @@
 <svelte:document onvisibilitychange={() => { if (!document.hidden && status === 'masuk') check(); }} />
 
 {#if status === 'masuk' && user.mustChange}
-  <NewPassword username={user.username} onDone={(latest) => (user = latest)} onLogout={loggedOut} onExpired={check} />
+  <NewPassword username={user.username} onDone={use} onLogout={loggedOut} onExpired={check} />
 {:else if status === 'masuk'}
   <Dashboard {user} onNavigate={check} onLogout={loggedOut} />
 {:else if status === 'keluar'}
-  <Login sessionExpired={expired} onSuccess={(latest) => { user = latest; status = 'masuk'; }} />
+  <Login sessionExpired={expired} onSuccess={(latest) => { use(latest); status = 'masuk'; }} />
 {:else if status === 'gangguan'}
   <p class="down" role="alert">
     Server tidak terjangkau.

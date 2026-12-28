@@ -179,7 +179,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		cookie.MaxAge = int(sessionRemember.Seconds())
 	}
 	http.SetCookie(w, cookie)
-	writeJSON(w, http.StatusOK, map[string]User{"user": user})
+	writeJSON(w, http.StatusOK, map[string]User{"user": user.withAccess()})
 }
 
 // logout hanya mengakhiri sesi di perangkat ini. Sesi yang sudah habis tetap dijawab berhasil.
@@ -214,7 +214,7 @@ func (s *server) me(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]User{"user": user})
+	writeJSON(w, http.StatusOK, map[string]User{"user": user.withAccess()})
 }
 
 // staticFiles menyajikan tampilan. Alamat selain file diarahkan ke index.html.

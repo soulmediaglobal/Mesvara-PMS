@@ -411,7 +411,7 @@ func (s *server) writeBookings(w http.ResponseWriter, r *http.Request, unitID, s
 		writeFailure(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"bookings": list, "saved": saved, "reasons": blockReasons})
+	writeJSON(w, http.StatusOK, map[string]any{"bookings": trimBookings(viewer(r), list), "saved": saved, "reasons": blockReasons})
 }
 
 // quoteBooking menghitung harga konfigurasi dan memeriksa bentrok sebelum booking disimpan.

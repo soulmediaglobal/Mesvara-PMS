@@ -41,7 +41,7 @@ func (s *server) saveRoom(w http.ResponseWriter, r *http.Request, user User) {
 		return
 	}
 	var in UnitRoom
-	if !readJSON(w, r, &in) {
+	if !readJSON(w, r, &in) || !s.filesAllowed(w, r, in.Photos...) {
 		return
 	}
 	in.ID = 0
@@ -82,5 +82,5 @@ func (s *server) writeUnit(w http.ResponseWriter, r *http.Request, user User, un
 		writeFailure(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"property": unit, "savedRoom": saved})
+	writeJSON(w, http.StatusOK, map[string]any{"property": trimUnit(user, unit), "savedRoom": saved})
 }

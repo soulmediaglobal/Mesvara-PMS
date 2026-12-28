@@ -8,9 +8,12 @@
   import CancelForm from './CancelForm.svelte';
   import DateRange from './DateRange.svelte';
   import SaveBar from './SaveBar.svelte';
+  import { edits, reads } from './access.svelte.js';
   import { api, compareBase, day, explain, otaNet, page, percent, priceRows, problem, readNumber, readPercent, rupiah, thousands, today } from './shared.js';
 
   let { property, home, open } = $props();
+  let may = $derived(edits('booking'));
+  let whole = $derived(reads('booking')); // tanpa ini hanya jadwal dan nama tamu
 
   const RATES = { harian: 'Harian', mingguan: 'Mingguan', bulanan: 'Bulanan', tahunan: 'Tahunan', special: 'Special price' };
   // Jenis sewa di form. unfit tampil kalau lamanya tidak pas, jadi harganya tidak bisa dihitung.
@@ -262,6 +265,7 @@
   }
   let facts = $derived(!sel ? [] : sel.kind === 'blokir'
     ? [['Yang diblokir', roomName(sel.roomId)], ['Dari', day(sel.startOn)], ['Sampai', day(shift(sel.endOn, -1))]]
+    : !whole ? [['Disewa', roomName(sel.roomId)], ['Check-in', day(sel.startOn)], ['Check-out', day(sel.endOn)], ['Lama', `${between(sel.startOn, sel.endOn)} malam`], ['Jumlah tamu', sel.guests ? `${sel.guests} orang` : '-']]
     : [['Disewa', roomName(sel.roomId)], ['Check-in', day(sel.startOn)], ['Check-out', day(sel.endOn)], ['Lama', `${between(sel.startOn, sel.endOn)} malam`], ['Nomor HP', sel.guestPhone || '-'],
        ['Jumlah tamu', sel.guests ? `${sel.guests} orang` : '-'], ['Asal', sel.source || '-'], ...(sel.otaCode ? [['Nomor booking OTA', sel.otaCode]] : []), ['Jenis sewa', RATES[sel.rate]],
        ['Total harga', sel.total ? rupiah.format(sel.total) : '-', sel.configTotal ? compareBase(sel.total, sel.configTotal, 'harga konfigurasi') : ''],
@@ -283,10 +287,10 @@
 <section>
   <div class="top">
     <h2>Booking</h2>
-    {#if property.rentMode && units.length && !form}<div class="buttons"><button type="button" class="edge" onclick={block}>Blokir tanggal</button><button type="button" class="gold" onclick={() => add()}>Catat booking</button></div>{/if}
+    {#if may && property.rentMode && units.length && !form}<div class="buttons"><button type="button" class="edge" onclick={block}>Blokir tanggal</button><button type="button" class="gold" onclick={() => add()}>Catat booking</button></div>{/if}
   </div>
   {#if !property.rentMode}
-    <p class="notice">Pilih cara sewa dulu, supaya kalendernya tahu apa saja yang disewakan. <a href="{home}/harga" onclick={(e) => open(e, `${home}/harga`)}>Buka Pengaturan Harga Sewa</a></p>
+    <p class="notice">Cara sewa belum dipilih, jadi kalendernya belum tahu apa saja yang disewakan.{#if edits('harga')}{' '}<a href="{home}/harga" onclick={(e) => open(e, `${home}/harga`)}>Buka Pengaturan Harga Sewa</a>{/if}</p>
   {:else if !units.length}
     <p class="notice">Belum ada kamar tidur. Tambahkan dulu di tab Ruangan dan Fasilitas.</p>
   {:else}
@@ -316,7 +320,7 @@
             {:else}{@render unitField('Disewa')}{/if}
             {@render dates()}
           </div>
-          {#if !listings.length}<p class="soft gap">Belum ada listing OTA aktif, jadi asalnya baru bisa Langsung. <a class="reload" href={home} onclick={(e) => open(e, home)}>Tambahkan di tab Profile</a></p>{/if}
+          {#if !listings.length}<p class="soft gap">Belum ada listing OTA aktif, jadi asalnya baru bisa Langsung.{#if edits('profile')}{' '}<a class="reload" href={home} onclick={(e) => open(e, home)}>Tambahkan di tab Profile</a>{/if}</p>{/if}
           {@render clashNote()}
           <fieldset>
             <legend>Jenis sewa dan harga</legend>
@@ -358,8 +362,8 @@
     {#if error}
       <p class="notice" role="alert">{error} <button type="button" onclick={load}>Coba lagi</button></p>
     {:else if list}
-      {#if !form}<BookingSummary bookings={list} {slots} {on} since={property.operationalOn} />{/if}
-      <BookingBoard bookings={active} units={priceRows(property).map((r) => r.roomId)} {from} {on} {picked} {roomName} {title} onAdd={add} onOpen={openBooking} onMove={moveBoard} />
+      {#if whole && !form}<BookingSummary bookings={list} {slots} {on} since={property.operationalOn} />{/if}
+      <BookingBoard bookings={active} units={priceRows(property).map((r) => r.roomId)} {from} {on} {picked} {roomName} {title} onAdd={may ? add : null} onOpen={openBooking} onMove={moveBoard} />
       <BookingCalendar bookings={list} {slots} {center} {on} since={property.operationalOn} onPick={pick} onMove={moveTo} />
 
       <div class="detail" aria-live="polite">
@@ -367,10 +371,10 @@
         {#each rows as r (r.key)}
           <div class="item">
             <div class="what"><b>{r.b ? title(r.b) : roomName(r.id)}</b><span class={['tag', !r.b && 'plain']}>{r.status}</span>
-              {#if r.b}<p class="soft">{roomName(r.b.roomId)}, {day(r.b.startOn)} sampai {day(r.b.kind === 'blokir' ? shift(r.b.endOn, -1) : r.b.endOn)}{r.b.kind === 'tamu' ? `, dari ${r.b.source || 'Langsung'}` : ''}</p>{/if}</div>
+              {#if r.b}<p class="soft">{roomName(r.b.roomId)}, {day(r.b.startOn)} sampai {day(r.b.kind === 'blokir' ? shift(r.b.endOn, -1) : r.b.endOn)}{whole && r.b.kind === 'tamu' ? `, dari ${r.b.source || 'Langsung'}` : ''}</p>{/if}</div>
             <div class="do">
               {#if r.b}<button type="button" class="edge" disabled={r.b.id === picked} onclick={() => openBooking(r.b.id)}>Lihat data</button>
-              {:else}<button type="button" class="edge" onclick={() => add(r.id, on)}>Catat booking</button>{/if}
+              {:else if may}<button type="button" class="edge" onclick={() => add(r.id, on)}>Catat booking</button>{/if}
             </div>
           </div>
         {/each}
@@ -379,7 +383,7 @@
       {#if sel}
         <div class="detail" bind:this={detail}>
           <div class="top"><h3>{title(sel)}{#if sel.cancelled}<span class="warn">&nbsp;(dibatalkan)</span>{/if}</h3>
-            {#if !sel.cancelled && !cancelling}<div class="buttons">{#if sel.kind === 'tamu' && sel.source === 'Langsung' && sel.paid < sel.total}<a class="edge" href="{home}/arus-kas" onclick={(e) => { page.payFor = sel.id; open(e, `${home}/arus-kas`); }}>Catat pembayaran</a>{/if}<button type="button" class="edge" onclick={() => edit(sel)}>{sel.kind === 'blokir' ? 'Ubah blokir' : 'Ubah booking'}</button><button type="button" class="edge" disabled={saving} onclick={() => cancel(sel)}>{sel.kind === 'blokir' ? 'Buka blokir' : 'Batalkan booking'}</button></div>{/if}</div>
+            {#if !sel.cancelled && !cancelling}<div class="buttons">{#if edits('arus-kas') && sel.kind === 'tamu' && sel.source === 'Langsung' && sel.paid < sel.total}<a class="edge" href="{home}/arus-kas" onclick={(e) => { page.payFor = sel.id; open(e, `${home}/arus-kas`); }}>Catat pembayaran</a>{/if}{#if may}<button type="button" class="edge" onclick={() => edit(sel)}>{sel.kind === 'blokir' ? 'Ubah blokir' : 'Ubah booking'}</button><button type="button" class="edge" disabled={saving} onclick={() => cancel(sel)}>{sel.kind === 'blokir' ? 'Buka blokir' : 'Batalkan booking'}</button>{/if}</div>{/if}</div>
           {#if cancelling && !sel.cancelled && sel.kind === 'tamu'}{#key sel.id}<CancelForm booking={sel} {property} {saving} {failure} {stale} {errors} onReload={() => { cancelling = false; reload(); }} onCancel={() => { cancelling = false; failure = ''; }} onSubmit={(body) => send('DELETE', { id: sel.id, version: sel.version, ...body }, 'Booking dibatalkan.')} />{/key}{/if}
           <dl>{#each facts as [name, value, note] (name)}<div><dt class="soft">{name}</dt><dd>{value}{#if note}<small class="compare">{note}</small>{/if}</dd></div>{/each}</dl>
           {#if sel.notes}<p class="notes">{sel.notes}</p>{/if}

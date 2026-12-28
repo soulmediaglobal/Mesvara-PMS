@@ -135,7 +135,7 @@ func TestManajemenPengguna(t *testing.T) {
 	send(boss, "PUT", at("raka", ""), obj{"username": "raka", "role": "Finance", "version": me["version"]}, 422)
 	send(boss, "PUT", at("raka", ""), obj{"username": "raka.p", "role": "Admin", "version": me["version"]}, 200)
 	save(boss, obj{"active": false}, 422)
-	save(c, obj{"active": false}, 422) // bukan Admin
+	save(c, obj{"active": false}, 403) // bukan Admin
 	sari := find("sari.k")
 	send(boss, "PUT", at("sari.k", ""), obj{"username": "sari.k", "role": "Operasional", "version": sari["version"]}, 422) // nama wajib
 	send(boss, "PUT", at("sari.k", "/password"), obj{"password": "password-awal-2", "version": 99}, 409)

@@ -31,11 +31,12 @@ type lockedError struct{ retryAfter time.Duration }
 func (e lockedError) Error() string { return "akun terkunci sementara" }
 
 type User struct {
-	ID         int64  `json:"id"`
-	Username   string `json:"username"`
-	Role       string `json:"role"`
-	MustChange bool   `json:"mustChange"` // password awal, wajib diganti dulu
-	session    int64  // sesi yang sedang dipakai, untuk Log Aktivitas
+	ID         int64             `json:"id"`
+	Username   string            `json:"username"`
+	Role       string            `json:"role"`
+	MustChange bool              `json:"mustChange"`       // password awal, wajib diganti dulu
+	Access     map[string]string `json:"access,omitempty"` // hak aksesnya, hanya untuk tampilan. Yang menjaga tetap access.go
+	session    int64             // sesi yang sedang dipakai, untuk Log Aktivitas
 }
 
 type Auth struct {
