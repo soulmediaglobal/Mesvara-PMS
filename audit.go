@@ -86,6 +86,10 @@ const (
 	stagePlace        = registrationPlace + " › "
 )
 
+// auditMenus adalah isi filter Menu, dengan nama dan urutan yang sama seperti menu di kiri (Dashboard.svelte).
+// Menu yang tidak menyimpan data tidak ikut. Login, logout, dan Terminal cukup lewat filter Aktivitas.
+var auditMenus = []string{"Pendaftaran Property", "Management Property", "Karyawan", "Manajemen Pengguna", "Konfigurasi"}
+
 // auditPlaces wajib berisi semua alamat yang menyimpan data. Dijaga TestLogMencakupSemua.
 var auditPlaces = map[string]auditPlace{
 	"PUT /api/password":                            {"Ganti Password Awal", "users"},
@@ -963,18 +967,17 @@ func (s *server) listAudit(w http.ResponseWriter, r *http.Request, _ User) {
 	}
 
 	var sum AuditSummary
-	var users, menus []byte
+	var users []byte
 	err = db.QueryRowContext(ctx, `WITH day AS (SELECT (now() AT TIME ZONE 'Asia/Jakarta')::date::timestamp AT TIME ZONE 'Asia/Jakarta' AS start),
 		week AS (SELECT l.*, l.at >= day.start AS today, tag = 'Login' AND NOT failed AS entered FROM audit_log l, day WHERE l.at >= day.start - interval '6 days')
 		SELECT count(*) FILTER (WHERE entered AND today), count(*) FILTER (WHERE entered), count(*) FILTER (WHERE entered AND NOT COALESCE(`+mobileAgent+`, FALSE)), count(*) FILTER (WHERE entered AND `+mobileAgent+`),
 			count(*) FILTER (WHERE failed), count(*) FILTER (WHERE tag IN ('Add Data', 'Edit Data', 'Remove Data')),
-			(SELECT COALESCE(json_agg(u ORDER BY u), '[]') FROM (SELECT DISTINCT username AS u FROM audit_log WHERE username <> '') x),
-			(SELECT COALESCE(json_agg(m ORDER BY m), '[]') FROM (SELECT DISTINCT `+auditMenu+` AS m FROM audit_log) y) FROM week`).
-		Scan(&sum.Today, &sum.Week, &sum.Desktop, &sum.Mobile, &sum.Failed, &sum.Changes, &users, &menus)
+			(SELECT COALESCE(json_agg(u ORDER BY u), '[]') FROM (SELECT DISTINCT username AS u FROM audit_log WHERE username <> '') x) FROM week`).
+		Scan(&sum.Today, &sum.Week, &sum.Desktop, &sum.Mobile, &sum.Failed, &sum.Changes, &users)
 	if err != nil {
 		serverError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"entries": entries, "total": total, "page": page, "pages": pages, "summary": sum,
-		"users": json.RawMessage(users), "menus": json.RawMessage(menus), "tags": auditTags})
+		"users": json.RawMessage(users), "menus": auditMenus, "tags": auditTags})
 }

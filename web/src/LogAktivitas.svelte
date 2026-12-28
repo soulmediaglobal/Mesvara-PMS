@@ -39,6 +39,7 @@
     filter = { ...CLEAR };
     load();
   }
+  let onlyMenu = $derived(filter.menu && Object.entries(filter).every(([k, v]) => k === 'menu' || !v));
   let list = $state();
   // Semua aktivitas dari satu login. Filter lain dikosongkan supaya tidak ada yang tersembunyi.
   let sessionOf = $state('');
@@ -232,7 +233,7 @@
           <button type="button" class="edge" disabled={loading || pageNow >= data.pages} onclick={() => turnTo(pageNow + 1)}>Lebih lama</button>
         </div>
       {/if}
-    {:else}<p class="notice">Tidak ada aktivitas yang cocok.</p>{/if}
+    {:else}<p class="notice">{onlyMenu ? `Belum ada aktivitas di ${filter.menu}.` : 'Tidak ada aktivitas yang cocok.'}</p>{/if}
     <p class="soft foot">Log tidak bisa diubah atau dihapus dari aplikasi. Isi password tidak pernah disimpan di sini. Sesi yang habis sendiri tidak tercatat sebagai Logout. Kota dibaca dari IP, jadi bisa meleset.</p>
   {/if}
 </div>

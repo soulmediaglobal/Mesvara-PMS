@@ -32,6 +32,22 @@ func TestLogMencakupSemua(t *testing.T) {
 		if auditTables[p.main].label == "" {
 			t.Errorf("%s: tabel %s tidak dikenal", r, p.main)
 		}
+		if menu, _, _ := strings.Cut(p.place, " › "); menu != "Ganti Password Awal" && !slices.Contains(auditMenus, menu) {
+			t.Errorf("%s: menu %s belum ada di auditMenus", r, menu)
+		}
+	}
+	// Nama dan urutannya harus sama dengan menu di kiri.
+	page, err := os.ReadFile("web/src/Dashboard.svelte")
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := -1
+	for _, menu := range auditMenus {
+		at := strings.Index(string(page), "label: '"+menu+"'")
+		if at <= last {
+			t.Errorf("menu %s tidak ada atau urutannya berbeda di Dashboard.svelte", menu)
+		}
+		last = at
 	}
 
 	db, _, _ := setup(t)
