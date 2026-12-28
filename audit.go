@@ -152,6 +152,9 @@ var auditPlaces = map[string]auditPlace{
 	"DELETE /api/property/{id}/transaksi/{item}":   {propertyPlace + " › Pencatatan Arus Kas", "cash_entries"},
 	"POST /api/karyawan":                           {"Karyawan", "employees"},
 	"PUT /api/karyawan/{id}":                       {"Karyawan", "employees"},
+	"PUT /api/karyawan/{id}/foto":                  {"Karyawan › {karyawan} › Foto profil", "employees"},
+	"PUT /api/karyawan/{id}/gaji":                  {"Karyawan › {karyawan} › Gaji", "employees"},
+	"PUT /api/karyawan/{id}/dokumen":               {"Karyawan › {karyawan} › Dokumen", "employees"},
 	"POST /api/posisi":                             {"Karyawan › Setting Posisi Karyawan", "positions"},
 	"PUT /api/posisi/{id}":                         {"Karyawan › Setting Posisi Karyawan", "positions"},
 	"DELETE /api/posisi/{id}":                      {"Karyawan › Setting Posisi Karyawan", "positions"},
@@ -202,6 +205,7 @@ var auditTables = map[string]auditTable{
 	"cash_entries":        {label: "Transaksi", title: []string{"description", "category", "kind"}, important: true},
 	"cash_payouts":        {label: "Booking yang cair", key: []string{"booking_id"}, title: []string{"booking_id"}, important: true},
 	"employees":           {label: "Karyawan", title: []string{"name"}},
+	"employee_documents":  {label: "Dokumen karyawan", key: []string{"file_id"}, title: []string{"kind"}, files: true},
 	"management":          {label: "Data manajemen", title: []string{"name"}},
 	"management_accounts": {label: "Rekening manajemen", title: []string{"bank"}, important: true},
 	"management_pics":     {label: "PIC", key: []string{"management_id", "pos"}, title: []string{"name"}},
@@ -253,6 +257,7 @@ var auditColumns = map[string]string{
 	"room_id": "Kamar", "option_id": "Nama", "position_id": "Posisi", "stage": "Tahap", "tag": "Keterangan", "role": "Tugas", "employee_id": "Karyawan",
 	"person_id": "Nama", "fixed": "", "owner_share": "Bagi hasil pemilik", "commission": "Komisi", "pay_owner": "Cair ke pemilik", "owner_side": "Lewat pemilik",
 	"signed_on": "Tanggal tanda tangan", "signed_time": "Jam tanda tangan", "valid_from": "Berlaku mulai", "valid_until": "Berlaku sampai", "absent": "Ditandai belum ada",
+	"pay": "Gaji", "pay_per": "Satuan gaji", "contract_from": "Kontrak mulai", "contract_until": "Kontrak berakhir", "probation_until": "Akhir masa percobaan",
 	"finished_at": "Selesai di aplikasi", "finished_by": "", "started_at": "", "started_by": "", "source": "Sumber",
 
 	"bookings.start_on": "Check-in", "bookings.end_on": "Check-out", "bookings.guest_name": "Tamu", "bookings.guest_phone": "Nomor HP tamu", "bookings.guests": "Jumlah tamu",
@@ -260,15 +265,14 @@ var auditColumns = map[string]string{
 	"bookings.listing_id": "", "bookings.ota_code": "Nomor booking OTA", "bookings.config_total": "", "bookings.cancel_reason": "Alasan batal", "bookings.kept": "Uang yang tetap diterima",
 
 	"candidates.stage": "Tahap", "candidates.applied_on": "Tanggal lamaran", "candidates.interview_on": "Tanggal interview", "candidates.interview_time": "Jam interview",
-	"candidates.interviewer": "Pewawancara", "candidates.interview_notes": "Catatan interview", "candidates.interview_result": "Hasil interview", "candidates.pay": "Gaji",
-	"candidates.pay_per": "Satuan gaji", "candidates.start_on": "Mulai kerja", "candidates.answer": "Jawaban", "candidates.contract_from": "Kontrak mulai",
-	"candidates.contract_until": "Kontrak berakhir", "candidates.probation_until": "Akhir masa percobaan", "candidates.outcome": "Hasil proses",
+	"candidates.interviewer": "Pewawancara", "candidates.interview_notes": "Catatan interview", "candidates.interview_result": "Hasil interview", "candidates.start_on": "Mulai kerja", "candidates.answer": "Jawaban", "candidates.outcome": "Hasil proses",
 	"candidates.outcome_reason": "Alasan hasil", "candidates.outcome_at": "", "candidates.employee_id": "Jadi karyawan", "candidate_tasks.done": "Selesai",
 
 	"cash_books.started_on": "Mulai pencatatan", "cash_books.opening_due": "Tagihan awal", "cash_books.opening_shared": "Bagi hasil sebelum pencatatan",
 	"cash_entries.from_id": "Dari", "cash_entries.to_id": "Ke", "cash_entries.booking_id": "Booking", "cash_entries.account_id": "Rekening pemilik", "cash_payouts.booking_id": "Tamu",
 
 	"employees.joined_on": "Tanggal masuk", "employees.left_on": "Tanggal keluar", "employees.person_id": "", "employees.owner": "Owner Mesvara", "employees.user_id": "Akun login",
+	"employees.photo_id": "Foto profil", "employees.emergency_name": "Kontak darurat", "employees.emergency_phone": "Nomor HP kontak darurat", "employee_documents.employee_id": "",
 	"management_accounts.purpose": "Penggunaan", "management_accounts.purpose_note": "Penggunaan lainnya", "management_accounts.opened_on": "Tanggal saldo awal", "opening": "Saldo awal",
 	"owner_accounts.owner_id": "", "pockets.party": "", "pockets.for_share": "Penampung bagi hasil",
 	"property_options.list": "Daftar", "property_options.builtin": "", "property_options.fixed_name": "", "property_options.required": "", "property_options.mode": "Jalur",
@@ -301,7 +305,7 @@ var auditMoney = []string{"amount", "fee", "cut", "cost", "opening", "total", "k
 	"set_weekday", "set_weekend", "weekday", "weekend", "weekly", "monthly", "yearly"}
 
 // Kolom penting di tabel yang selain itu biasa saja.
-var auditImportant = []string{"visits.owner_share", "unit_configs.account_id", "candidates.pay", "candidates.account_number", "bookings.kept", "unit_activities.cost", "unit_activities.payer"}
+var auditImportant = []string{"visits.owner_share", "unit_configs.account_id", "candidates.pay", "candidates.account_number", "employees.pay", "employees.account_number", "bookings.kept", "unit_activities.cost", "unit_activities.payer"}
 
 // Penting hanya kalau diubah. Booking baru terlalu sering untuk ditandai semua.
 var auditImportantEdit = []string{"bookings.total", "bookings.commission"}
@@ -315,7 +319,8 @@ var auditRefs = map[string]string{
 	"owner_id": `SELECT name FROM owners WHERE id::text = $1`, "source_id": `SELECT name FROM property_options WHERE id::text = $1`, "user_id": `SELECT username FROM users WHERE id::text = $1`,
 	"account_id": `SELECT concat_ws(' ', bank, number) FROM owner_accounts WHERE id::text = $1`, "property_options.account_id": `SELECT username FROM social_accounts WHERE id::text = $1`,
 	"proof_id": fileName, "receipt_id": fileName, "banner_id": fileName,
-	"wilayah": `SELECT string_agg(name, ', ' ORDER BY length(code) DESC) FROM wilayah WHERE $1 LIKE code || '%'`,
+	"photo_id": `SELECT 'Foto' FROM candidate_files WHERE id::text = $1`,
+	"wilayah":  `SELECT string_agg(name, ', ' ORDER BY length(code) DESC) FROM wilayah WHERE $1 LIKE code || '%'`,
 }
 
 // auditRefTables: tabel asal nama yang bisa ikut terhapus di permintaan yang sama.
@@ -339,6 +344,7 @@ var auditValues = map[string]map[string]string{
 	"agreement_files.kind":         {"manajemen": "ditandatangani manajemen", "owner": "ditandatangani pemilik", "dokumentasi": "dokumentasi"},
 	"renewal_files.kind":           {"manajemen": "ditandatangani manajemen", "owner": "ditandatangani pemilik", "dokumentasi": "dokumentasi"},
 	"candidate_documents.kind":     {"cv": "CV", "ktp": "KTP", "contract": "Kontrak"},
+	"employee_documents.kind":      {"cv": "CV", "ktp": "KTP", "contract": "Kontrak"},
 	"pockets.kind":                 {"bank": "Rekening bank", "kas": "Cash", "ewallet": "E-wallet", "ota": "OTA"},
 	"cash_entries.kind": {"masuk": "Pendapatan lain", "keluar": "Uang keluar", "pindah": "Pindah kas", "cair": "Pencairan OTA", "bagi": "Bagi hasil", "titip": "Dana titipan atau investasi", "titip_kembali": "Dana dikembalikan",
 		"titip_pakai": "Dana terpakai", "bayar": "Pembayaran tamu", "kembali": "Pengembalian ke tamu", "penyesuaian": "Penyesuaian saldo", "setor": "Setoran dari pemilik"},
@@ -482,6 +488,7 @@ func (a *audit) write(ctx context.Context, tx *sql.Tx) error {
 	for word, read := range map[string]func() string{
 		"{property}":    func() string { return r.lookup(`SELECT name FROM villa_units WHERE id::text = $1`, id) },
 		"{pendaftaran}": func() string { return r.lookup(`SELECT name FROM villas WHERE id::text = $1`, id) },
+		"{karyawan}":    func() string { return r.lookup(`SELECT name FROM employees WHERE id::text = $1`, id) },
 		"{daftar}": func() string {
 			list := r.mainValue(main, "property_options", "list")
 			if list == "Fasilitas" || list == "Barang" { // satu sub menu

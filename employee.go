@@ -35,6 +35,20 @@ type Employee struct {
 	Version     int          `json:"version"`
 	CandidateID *int64       `json:"candidateId"` // data rekrutmennya, hanya dibaca
 	Assignments []Assignment `json:"assignments"` // sekarang dan yang sudah selesai, hanya dibaca
+
+	Address        string `json:"address"`
+	EmergencyName  string `json:"emergencyName"`
+	EmergencyPhone string `json:"emergencyPhone"`
+	ContractFrom   string `json:"contractFrom"`
+	ContractUntil  string `json:"contractUntil"`  // hanya untuk Kontrak
+	ProbationUntil string `json:"probationUntil"` // hanya untuk Tetap
+
+	// Hanya dibaca. Isi gaji dan dokumennya diambil terpisah (employee_page.go).
+	Photo       *int64 `json:"photo"`
+	HasPay      bool   `json:"hasPay"`
+	HasAccount  bool   `json:"hasAccount"`
+	HasKTP      bool   `json:"hasKtp"`
+	HasContract bool   `json:"hasContract"`
 }
 
 // Assignment adalah satu penugasan di satu property. EndedOn kosong berarti masih berjalan.
@@ -93,10 +107,15 @@ func (v *Villas) Employees(ctx context.Context) ([]Employee, error) {
 	}
 	list, index := []Employee{}, map[int64]int{}
 	err = v.each(ctx, `SELECT e.id, e.name, COALESCE(e.phone, ''), COALESCE(e.email, ''), COALESCE((SELECT username FROM users WHERE id = e.user_id), ''), e.position_id, COALESCE(p.name, ''), COALESCE(e.status, ''),
-			COALESCE(to_char(e.joined_on, `+dateSQL+`), ''), COALESCE(to_char(e.left_on, `+dateSQL+`), ''), e.active, e.owner, e.version, (SELECT id FROM candidates WHERE employee_id = e.id)
+			COALESCE(to_char(e.joined_on, `+dateSQL+`), ''), COALESCE(to_char(e.left_on, `+dateSQL+`), ''), e.active, e.owner, e.version, (SELECT id FROM candidates WHERE employee_id = e.id),
+			COALESCE(e.address, ''), COALESCE(e.emergency_name, ''), COALESCE(e.emergency_phone, ''),
+			COALESCE(to_char(e.contract_from, `+dateSQL+`), ''), COALESCE(to_char(e.contract_until, `+dateSQL+`), ''), COALESCE(to_char(e.probation_until, `+dateSQL+`), ''),
+			e.photo_id, e.pay IS NOT NULL, e.account_number IS NOT NULL,
+			EXISTS (SELECT 1 FROM employee_documents WHERE employee_id = e.id AND kind = 'ktp'), EXISTS (SELECT 1 FROM employee_documents WHERE employee_id = e.id AND kind = 'contract')
 		FROM employees e LEFT JOIN positions p ON p.id = e.position_id WHERE e.id > $1 ORDER BY e.active DESC, lower(e.name), e.id`, 0, func(rows *sql.Rows) error {
 		e := Employee{Assignments: []Assignment{}}
-		err := rows.Scan(&e.ID, &e.Name, &e.Phone, &e.Email, &e.Username, &e.PositionID, &e.Position, &e.Status, &e.JoinedOn, &e.LeftOn, &e.Active, &e.Owner, &e.Version, &e.CandidateID)
+		err := rows.Scan(&e.ID, &e.Name, &e.Phone, &e.Email, &e.Username, &e.PositionID, &e.Position, &e.Status, &e.JoinedOn, &e.LeftOn, &e.Active, &e.Owner, &e.Version, &e.CandidateID,
+			&e.Address, &e.EmergencyName, &e.EmergencyPhone, &e.ContractFrom, &e.ContractUntil, &e.ProbationUntil, &e.Photo, &e.HasPay, &e.HasAccount, &e.HasKTP, &e.HasContract)
 		index[e.ID] = len(list)
 		list = append(list, e)
 		return err
@@ -159,7 +178,19 @@ func (v *Villas) SaveEmployee(ctx context.Context, user User, e Employee) error 
 	cleanText(errs, "name", &e.Name, 80)
 	cleanPhone(errs, "phone", &e.Phone)
 	cleanEmail(errs, "email", &e.Email)
+	cleanText(errs, "address", &e.Address, 300)
+	cleanText(errs, "emergencyName", &e.EmergencyName, 80)
+	cleanPhone(errs, "emergencyPhone", &e.EmergencyPhone)
 	checkOptionalDate(errs, "joinedOn", &e.JoinedOn)
+	if e.Status != "Kontrak" {
+		e.ContractUntil = ""
+	}
+	if e.Status != "Tetap" {
+		e.ProbationUntil = ""
+	}
+	checkOptionalDate(errs, "contractFrom", &e.ContractFrom)
+	checkOptionalDate(errs, "contractUntil", &e.ContractUntil)
+	checkOptionalDate(errs, "probationUntil", &e.ProbationUntil)
 	if e.ID == 0 {
 		e.Active = true
 	}
@@ -175,6 +206,9 @@ func (v *Villas) SaveEmployee(ctx context.Context, user User, e Employee) error 
 	}
 	if len(errs) == 0 && e.JoinedOn != "" && e.LeftOn != "" && e.LeftOn < e.JoinedOn {
 		errs["leftOn"] = "Tanggal keluar tidak boleh sebelum tanggal masuk."
+	}
+	if len(errs) == 0 && e.ContractFrom != "" && e.ContractUntil != "" && e.ContractUntil <= e.ContractFrom {
+		errs["contractUntil"] = "Tanggal berakhir harus setelah tanggal mulai."
 	}
 	if len(errs) > 0 {
 		return errs
@@ -200,13 +234,17 @@ func (v *Villas) SaveEmployee(ctx context.Context, user User, e Employee) error 
 			return err
 		}
 		if e.ID == 0 {
-			_, err := tx.ExecContext(ctx, `INSERT INTO employees (name, phone, position_id, status, joined_on, person_id, updated_by, owner, email) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-				e.Name, null(e.Phone), e.PositionID, null(e.Status), null(e.JoinedOn), personID, user.ID, e.Owner, null(e.Email))
+			_, err := tx.ExecContext(ctx, `INSERT INTO employees (name, phone, position_id, status, joined_on, person_id, updated_by, owner, email,
+					address, emergency_name, emergency_phone, contract_from, contract_until, probation_until) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+				e.Name, null(e.Phone), e.PositionID, null(e.Status), null(e.JoinedOn), personID, user.ID, e.Owner, null(e.Email),
+				null(e.Address), null(e.EmergencyName), null(e.EmergencyPhone), null(e.ContractFrom), null(e.ContractUntil), null(e.ProbationUntil))
 			return err
 		}
 		if err := updateOne(ctx, tx, `UPDATE employees SET name = $3, phone = $4, position_id = $5, active = $6, status = $7, joined_on = $8, left_on = $9, person_id = $10,
-				version = version + 1, updated_at = now(), updated_by = $11, owner = $12, email = $13
-			WHERE id = $1 AND version = $2`, e.ID, e.Version, e.Name, null(e.Phone), e.PositionID, e.Active, null(e.Status), null(e.JoinedOn), null(e.LeftOn), personID, user.ID, e.Owner, null(e.Email)); err != nil {
+				version = version + 1, updated_at = now(), updated_by = $11, owner = $12, email = $13,
+				address = $14, emergency_name = $15, emergency_phone = $16, contract_from = $17, contract_until = $18, probation_until = $19
+			WHERE id = $1 AND version = $2`, e.ID, e.Version, e.Name, null(e.Phone), e.PositionID, e.Active, null(e.Status), null(e.JoinedOn), null(e.LeftOn), personID, user.ID, e.Owner, null(e.Email),
+			null(e.Address), null(e.EmergencyName), null(e.EmergencyPhone), null(e.ContractFrom), null(e.ContractUntil), null(e.ProbationUntil)); err != nil {
 			return err
 		}
 		return syncEmployee(ctx, tx, user, e)

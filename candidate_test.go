@@ -63,13 +63,22 @@ func TestRekrutmen(t *testing.T) {
 	if e["name"] != "Rani" || e["status"] != "Kontrak" || e["joinedOn"] != "2027-01-04" || e["candidateId"] != c["id"] || e["positionId"] != position {
 		t.Fatalf("karyawan: %v", e)
 	}
-	save(obj{"name": "Nama Lain", "bank": "BCA"}, false, 200) // catatan tahap 1 sampai 3 tidak berubah lagi
-	if c["name"] != "Rani" || c["bank"] != "BCA" {
+	// Dokumen, kontrak, dan gajinya pindah ke halaman karyawan, dan tidak bisa diisi lagi dari rekrutmen.
+	save(obj{"name": "Nama Lain", "bank": "BCA", "ktp": []any{photo()}, "tasks": []obj{{"name": "Training", "done": true}, {"name": "Seragam", "done": true}}}, false, 200)
+	if c["name"] != "Rani" || c["bank"] != "" || len(c["ktp"].([]any)) != 0 || len(c["tasks"].([]any)) != 2 || c["pay"] != 2500000.0 {
 		t.Fatalf("setelah aktif: %v", c)
+	}
+	page := "/api/karyawan/" + jsonNum(c["employeeId"])
+	docs := send("GET", page+"/dokumen", nil, 200)["documents"].(obj)
+	if len(docs["cv"].([]any)) != 1 || len(docs["ktp"].([]any)) != 1 || len(docs["contract"].([]any)) != 2 || e["contractUntil"] != "2028-01-03" || e["hasKtp"] != true {
+		t.Fatalf("dokumen karyawan: %v %v", docs, e)
+	}
+	if p := send("GET", page+"/gaji", nil, 200)["pay"].(obj); p["pay"] != 2500000.0 || p["payPer"] != "bulan" {
+		t.Fatalf("gaji karyawan: %v", p)
 	}
 	send("PUT", "/api/kandidat/"+jsonNum(c["id"])+"/hasil", obj{"outcome": "Tidak lolos", "version": c["version"]}, 409)
 	send("DELETE", "/api/posisi/"+jsonNum(position), nil, 422)
-	if code, _ := do("GET", "/api/berkas/"+jsonNum(c["ktp"].([]any)[0]), nil); code != 200 {
+	if code, _ := do("GET", "/api/berkas/"+jsonNum(docs["ktp"].([]any)[0]), nil); code != 200 {
 		t.Fatalf("buka KTP: %d", code)
 	}
 
@@ -79,7 +88,7 @@ func TestRekrutmen(t *testing.T) {
 		t.Fatalf("jalur pendek: %v", c)
 	}
 	save(obj{"pay": 100000, "payPer": "kunjungan", "startOn": "2027-01-04", "answer": "Setuju"}, true, 200)
-	docs := obj{"ktp": []any{photo()}, "contract": []any{photo()}}
+	docs = obj{"ktp": []any{photo()}, "contract": []any{photo()}}
 	if out := save(docs, true, 422); out["fields"].(obj)["form"] == nil {
 		t.Fatalf("nama kembar: %v", out)
 	}
@@ -110,7 +119,7 @@ func TestRekrutmen(t *testing.T) {
 	save(nil, false, 409)
 
 	mustExec(t, db, `UPDATE candidate_files SET created_at = now() - interval '2 days'`)
-	before := count(t, db, `SELECT count(*) FROM candidate_documents`)
+	before := count(t, db, `SELECT (SELECT count(*) FROM candidate_documents) + (SELECT count(*) FROM employee_documents)`)
 	if err := cleanupCandidateFiles(t.Context(), db, dirStore(t.TempDir())); err != nil {
 		t.Fatal(err)
 	}

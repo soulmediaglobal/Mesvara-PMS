@@ -36,7 +36,7 @@
   let stage = $derived(c?.stage ?? 1);
   let hired = $derived(stage === 6);
   let may = $derived(edits('rekrutmen'));
-  let locked = $derived(!may || !!c?.outcome || (hired && selected < 4)); // tahap 1 sampai 3 jadi catatan setelah aktif
+  let locked = $derived(!may || !!c?.outcome || (hired && selected < 5)); // tahap 1 sampai 4 jadi catatan setelah aktif
   let missing = $derived(form ? candidateLack(form, stage) : []);
   let skip = $derived(recruitSkip(form?.status));
   let following = $derived(stage === 1 && skip.length ? 3 : stage === 4 && skip.length ? 6 : stage + 1);
@@ -174,7 +174,8 @@
 
   <div class="vf"><form class="panel" novalidate onsubmit={(e) => { e.preventDefault(); save(false); }}>
     <h2>{RECRUIT_STAGES[selected - 1].label}</h2>
-    {#if hired && selected < 4}<p class="hint">Sudah jadi karyawan, jadi bagian ini tinggal catatan. Data terbarunya diubah di halaman karyawan.</p>{/if}
+    {#if hired && selected === 4}<p class="hint">Sudah jadi karyawan, jadi dokumen, kontrak, dan rekeningnya sekarang ada di <a class="link" href="/karyawan/{c.employeeId}/dokumen" onclick={(e) => open(e, `/karyawan/${c.employeeId}/dokumen`)}>halaman karyawan</a>.</p>
+    {:else if hired && selected < 4}<p class="hint">Sudah jadi karyawan, jadi bagian ini tinggal catatan. Data terbarunya diubah di halaman karyawan.</p>{/if}
     <div class="grid three gap">
       {#if skip.includes(selected) && !c?.history.some((h) => h.stage === selected) && stage !== selected}
         <p class="hint wide">Tahap ini tidak perlu untuk {form.status}.</p>
@@ -186,7 +187,7 @@
         {@render select('status', 'Status kerja', EMPLOYEE_STATUSES.map((s) => [s.key, `${s.key} (${s.about})`]), 'Pilih status kerja')}
         {@render pick('source', 'Sumber lamaran', APPLY_SOURCES, 'Pilih sumber', 'Nama sumber')}
         {@render field('appliedOn', 'Tanggal melamar', 'date')}
-        {@render files('cv', 'CV', 5, true)}
+        {#if !hired}{@render files('cv', 'CV', 5, true)}{/if}
         {@render area('notes', 'Catatan', '')}
         {#if skip.length}<p class="hint wide">{form.status} cukup lewat Lamaran Masuk, Penawaran, lalu Dokumen dan Kontrak.</p>{/if}
       {:else if selected === 2}
@@ -202,6 +203,7 @@
         {@render field('startOn', 'Mulai kerja', 'date', false)}
         {@render select('answer', 'Jawaban kandidat', [['Setuju', 'Setuju'], ['Menolak', 'Menolak']], 'Belum menjawab')}
         {#if form.answer === 'Menolak' && !locked}<p class="hint wide">Kalau tidak dilanjutkan, tekan "Hentikan proses" di atas.</p>{/if}
+      {:else if selected === 4 && hired}
       {:else if selected === 4}
         {@render files('ktp', 'KTP', 2)}
         {@render files('contract', 'Kontrak bertanda tangan', 10)}
@@ -228,7 +230,7 @@
       {/if}
     </div>
 
-    {#if selected < 6}
+    {#if selected < 6 && !(hired && selected === 4)}
       <div class="actions">
         <div class="note">
           {#if failure}<p class="wrong" role="alert">{failure} {#if stale}<button type="button" class="link" onclick={load}>Muat data terbaru</button>{/if}</p>

@@ -8,7 +8,7 @@
   import ManagementProperty from './ManagementProperty.svelte';
   import Overview from './Overview.svelte';
   import Pengguna from './Pengguna.svelte';
-  import { edits, sees } from './access.svelte.js';
+  import { edits, reads, sees } from './access.svelte.js';
   import { page, canLeave } from './shared.js';
 
   let { user, onNavigate, onLogout } = $props();
@@ -52,8 +52,8 @@
     if (child || active?.children) expanded[active.path] = true;
   });
 
-  // Halaman konfigurasi property memakai banner selebar halaman.
-  let wide = $derived(path.startsWith('/management-property/'));
+  // Halaman konfigurasi property dan profile karyawan memakai banner selebar halaman.
+  let wide = $derived(path.startsWith('/management-property/') || (/^\/karyawan\/\d/.test(path) && reads('karyawan')));
 
   function open(event, to) {
     // Buka di tab baru tetap berjalan seperti biasa.

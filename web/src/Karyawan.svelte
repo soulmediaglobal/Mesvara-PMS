@@ -1,4 +1,4 @@
-<!-- Menu Karyawan: ringkasan, daftar, halaman tiap orang di /karyawan/{nomor}, posisi di /karyawan/posisi, dan rekrutmen di /karyawan/rekrutmen. -->
+<!-- Menu Karyawan: ringkasan, daftar, halaman tiap orang di /karyawan/{nomor}/{tab}, posisi di /karyawan/posisi, dan rekrutmen di /karyawan/rekrutmen. -->
 <script>
   import './config.css';
   import EmployeeForm from './EmployeeForm.svelte';
@@ -46,8 +46,11 @@
   $effect(() => {
     id;
     adding = false;
-    flash = '';
     load();
+  });
+  $effect(() => {
+    path;
+    flash = '';
   });
   function saved(next, message) {
     data = next;
@@ -70,6 +73,15 @@
           {/if}
 {/snippet}
 
+{#if /^\d/.test(id) && reads('karyawan')}
+  {#if person}{#key person.id}<EmployeePage employee={person} positions={data.positions} tab={parts[1] ?? ''} {flash} {open} onSaved={saved} onReload={load} />{/key}
+  {:else}
+    <div class="cfg bare">
+      <a class="back" href={BASE} onclick={(e) => open(e, BASE)}><span aria-hidden="true">←</span> Kembali ke daftar</a>
+      {#if error}<p class="notice" role="alert">{error} <button type="button" onclick={load}>Coba lagi</button></p>{:else if data}<p class="notice">Karyawan ini tidak ditemukan.</p>{/if}
+    </div>
+  {/if}
+{:else}
 <div class="cfg">
   {#if id === 'rekrutmen'}
     {#if recruit}<a class="back" href="{BASE}/rekrutmen" onclick={(e) => open(e, `${BASE}/rekrutmen`)}><span aria-hidden="true">←</span> Kembali ke daftar calon</a>
@@ -87,8 +99,6 @@
     {#if data}<PositionPage positions={data.positions} onSaved={saved} onReload={load} />{/if}
   {:else if id && !reads('karyawan')}
     <p class="notice">Akun ini tidak punya akses ke detail karyawan.</p>
-  {:else if id && person}
-    {#key person.id}<EmployeePage employee={person} positions={data.positions} {open} onSaved={saved} onReload={load} />{/key}
   {:else if id && data}
     <p class="notice">Karyawan ini tidak ditemukan.</p>
   {:else if data}
@@ -120,8 +130,10 @@
     {/if}
   {/if}
 </div>
+{/if}
 
 <style>
+  .bare { padding: 10px 28px 8px; }
   h1 { font-size: 28px; }
   h2 { margin: 0 0 10px; font-size: 18px; }
   .list + h2 { margin-top: 24px; }
@@ -147,6 +159,7 @@
   .tasks span { display: block; }
   .more { font-weight: 600; text-align: right; white-space: nowrap; color: #ebcd88; }
   .off :is(h3, p:not(.warn)) { color: #9d9a91; }
+  @media (max-width: 900px) { .bare { padding: 4px 16px 8px; } }
   @media (max-width: 1000px) {
     .sum { grid-template-columns: 1fr; }
     .person { grid-template-columns: 1fr auto; }

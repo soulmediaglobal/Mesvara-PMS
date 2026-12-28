@@ -29,6 +29,8 @@ const (
 	areaActivity     = "kegiatan"
 	areaCash         = "arus-kas"
 	areaEmployee     = "karyawan"
+	areaPay          = "gaji"
+	areaDocument     = "dokumen"
 	areaRecruit      = "rekrutmen"
 	areaConfig       = "konfigurasi"
 	areaAccount      = "pengguna"
@@ -53,6 +55,8 @@ var accessAreas = []accessArea{
 	{areaActivity, "Kegiatan dan Maintenance", map[string]string{"Cleaning Service": "Tanpa biaya dan bukti"}},
 	{areaCash, "Pencatatan Arus Kas", nil},
 	{areaEmployee, "Karyawan", map[string]string{"Operasional": "Nama, posisi, dan nomor HP"}},
+	{areaPay, "Gaji Karyawan", nil},
+	{areaDocument, "Dokumen Karyawan", nil},
 	{areaRecruit, "Rekrutmen", map[string]string{"Finance": "Tanpa CV, KTP, dan file kontrak"}},
 	{areaConfig, "Konfigurasi", nil},
 	{areaAccount, "Manajemen Pengguna", nil},
@@ -64,7 +68,7 @@ var roleAccess = map[string]map[string]accessLevel{
 	superAdminRole: everything(areaLog),
 	adminRole:      everything(),
 	"Finance": {areaDashboard: view, areaRegistration: view, areaProfile: view, areaPrice: view, areaRoom: view, areaTeam: view, areaBooking: view,
-		areaActivity: edit, areaCash: edit, areaEmployee: view, areaRecruit: partly},
+		areaActivity: edit, areaCash: edit, areaEmployee: view, areaPay: view, areaRecruit: partly},
 	"Operasional":      {areaProfile: partly, areaPrice: view, areaRoom: edit, areaTeam: edit, areaBooking: edit, areaActivity: edit, areaEmployee: partly},
 	"Cleaning Service": {areaRoom: view, areaBooking: partly, areaActivity: partly},
 	"Staf Lain":        {},
@@ -72,7 +76,7 @@ var roleAccess = map[string]map[string]accessLevel{
 
 func everything(also ...string) map[string]accessLevel {
 	all := map[string]accessLevel{}
-	for _, key := range append(also, areaDashboard, areaRegistration, areaProfile, areaPrice, areaRoom, areaTeam, areaBooking, areaActivity, areaCash, areaEmployee, areaRecruit, areaConfig, areaAccount) {
+	for _, key := range append(also, areaDashboard, areaRegistration, areaProfile, areaPrice, areaRoom, areaTeam, areaBooking, areaActivity, areaCash, areaEmployee, areaPay, areaDocument, areaRecruit, areaConfig, areaAccount) {
 		all[key] = edit
 	}
 	return all
@@ -196,6 +200,12 @@ var routeNeeds = map[string][]need{
 	"GET /api/karyawan":                            {{areaEmployee, partly}},
 	"POST /api/karyawan":                           {{areaEmployee, edit}},
 	"PUT /api/karyawan/{id}":                       {{areaEmployee, edit}},
+	"GET /api/karyawan/{id}/foto":                  {{areaEmployee, view}},
+	"PUT /api/karyawan/{id}/foto":                  {{areaEmployee, edit}},
+	"GET /api/karyawan/{id}/gaji":                  {{areaPay, view}},
+	"PUT /api/karyawan/{id}/gaji":                  {{areaPay, edit}},
+	"GET /api/karyawan/{id}/dokumen":               {{areaDocument, view}},
+	"PUT /api/karyawan/{id}/dokumen":               {{areaDocument, edit}},
 	"POST /api/posisi":                             {{areaEmployee, edit}},
 	"PUT /api/posisi/{id}":                         {{areaEmployee, edit}},
 	"DELETE /api/posisi/{id}":                      {{areaEmployee, edit}},
@@ -204,9 +214,9 @@ var routeNeeds = map[string][]need{
 	"POST /api/kandidat":                           {{areaRecruit, edit}},
 	"PUT /api/kandidat/{id}":                       {{areaRecruit, edit}},
 	"PUT /api/kandidat/{id}/hasil":                 {{areaRecruit, edit}},
-	"POST /api/berkas/foto":                        {{areaRecruit, edit}},
-	"POST /api/berkas/pdf":                         {{areaRecruit, edit}},
-	"GET /api/berkas/{id}":                         {{areaRecruit, view}}, // CV, KTP, dan kontrak
+	"POST /api/berkas/foto":                        {{areaRecruit, edit}, {areaDocument, edit}, {areaEmployee, edit}},
+	"POST /api/berkas/pdf":                         {{areaRecruit, edit}, {areaDocument, edit}},
+	"GET /api/berkas/{id}":                         {{areaRecruit, view}, {areaDocument, view}}, // CV, KTP, dan kontrak
 }
 
 func (u User) allowed(route string) bool {

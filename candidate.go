@@ -303,15 +303,13 @@ func (v *Villas) SaveCandidate(ctx context.Context, user User, c Candidate, adva
 		}
 	}
 	c.Stage = old.Stage
-	if c.Stage == stageActive { // sudah jadi karyawan, jadi data tahap 1 sampai 3 tetap sebagai catatan
+	if c.Stage == stageActive { // sudah jadi karyawan: dokumen dan rekeningnya pindah ke halaman karyawan, di sini tinggal catatan dan onboarding
 		if advance {
 			return 0, errStale
 		}
-		docs, tasks := c, c.Tasks
+		tasks := c.Tasks
 		c = old
-		c.Bank, c.AccountNumber, c.AccountHolder = docs.Bank, docs.AccountNumber, docs.AccountHolder
-		c.ContractFrom, c.ContractUntil, c.ProbationUntil = docs.ContractFrom, docs.ContractUntil, docs.ProbationUntil
-		c.CV, c.KTP, c.Contract, c.Tasks = docs.CV, docs.KTP, docs.Contract, tasks
+		c.Tasks = tasks
 	}
 	errs := c.clean()
 	if c.Stage == stageInterview && c.short() { // status kerjanya diganti, jadi interview tidak perlu lagi
@@ -319,7 +317,9 @@ func (v *Villas) SaveCandidate(ctx context.Context, user User, c Candidate, adva
 	}
 	check := []int{}
 	for _, h := range old.History {
-		check = append(check, h.Stage)
+		if c.Stage != stageActive || h.Stage == stageOnboard {
+			check = append(check, h.Stage)
+		}
 	}
 	if advance {
 		check = append(check, c.Stage)
@@ -401,7 +401,7 @@ func saveCandidateFiles(ctx context.Context, tx *sql.Tx, c *Candidate) error {
 	for kind, files := range c.documents() {
 		for pos, file := range *files {
 			// File yang tidak ada, atau sudah dipakai calon lain, tidak menghasilkan baris.
-			res, err := tx.ExecContext(ctx, `INSERT INTO candidate_documents (file_id, candidate_id, kind, pos) SELECT id, $2, $3, $4 FROM candidate_files WHERE id = $1 ON CONFLICT DO NOTHING`, file, c.ID, kind, pos)
+			res, err := tx.ExecContext(ctx, `INSERT INTO candidate_documents (file_id, candidate_id, kind, pos) SELECT id, $2, $3, $4 FROM candidate_files WHERE id = $1 AND `+fileFree+` ON CONFLICT DO NOTHING`, file, c.ID, kind, pos)
 			if err != nil {
 				return err
 			}
@@ -415,7 +415,7 @@ func saveCandidateFiles(ctx context.Context, tx *sql.Tx, c *Candidate) error {
 	return nil
 }
 
-// hire memasukkan calon ke daftar karyawan.
+// hire memasukkan calon ke daftar karyawan. Dokumen, kontrak, dan rekeningnya ikut pindah, supaya hanya ada satu tempat.
 func hire(ctx context.Context, tx *sql.Tx, user User, c *Candidate) error {
 	personID, err := linkPerson(ctx, tx, 0, c.Name)
 	var fields fieldErrors
@@ -426,11 +426,20 @@ func hire(ctx context.Context, tx *sql.Tx, user User, c *Candidate) error {
 		return err
 	}
 	var employeeID int64
-	if err := tx.QueryRowContext(ctx, `INSERT INTO employees (name, phone, position_id, status, joined_on, person_id, updated_by, email) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-		c.Name, null(c.Phone), c.PositionID, null(c.Status), null(c.StartOn), personID, user.ID, null(c.Email)).Scan(&employeeID); err != nil {
+	if err := tx.QueryRowContext(ctx, `INSERT INTO employees (name, phone, position_id, status, joined_on, person_id, updated_by, email,
+			contract_from, contract_until, probation_until, pay, pay_per, bank, account_number, account_holder) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id`,
+		c.Name, null(c.Phone), c.PositionID, null(c.Status), null(c.StartOn), personID, user.ID, null(c.Email),
+		null(c.ContractFrom), null(c.ContractUntil), null(c.ProbationUntil), c.Pay, null(c.PayPer), null(c.Bank), null(c.AccountNumber), null(c.AccountHolder)).Scan(&employeeID); err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE candidates SET employee_id = $2 WHERE id = $1`, c.ID, employeeID)
+	if _, err := tx.ExecContext(ctx, `INSERT INTO employee_documents (file_id, employee_id, kind, pos) SELECT file_id, $2, kind, pos FROM candidate_documents WHERE candidate_id = $1`, c.ID, employeeID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM candidate_documents WHERE candidate_id = $1`, c.ID); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE candidates SET employee_id = $2, contract_from = NULL, contract_until = NULL, probation_until = NULL, bank = NULL, account_number = NULL, account_holder = NULL
+		WHERE id = $1`, c.ID, employeeID)
 	return err
 }
 
@@ -541,11 +550,12 @@ func (s *server) getCandidateFile(w http.ResponseWriter, r *http.Request, _ User
 	s.sendFile(w, r, "candidate_files")
 }
 
-// cleanupCandidateFiles membuang file yang tidak dipakai calon mana pun selama lebih dari sehari.
+// cleanupCandidateFiles membuang file yang tidak dipakai calon atau karyawan mana pun selama lebih dari sehari.
 func cleanupCandidateFiles(ctx context.Context, db *sql.DB, files fileStore) error {
 	var names []string
 	err := db.QueryRowContext(ctx, `WITH gone AS (
 			DELETE FROM candidate_files f WHERE created_at < now() - interval '1 day' AND NOT EXISTS (SELECT 1 FROM candidate_documents WHERE file_id = f.id)
+				AND NOT EXISTS (SELECT 1 FROM employee_documents WHERE file_id = f.id) AND NOT EXISTS (SELECT 1 FROM employees WHERE photo_id = f.id)
 			RETURNING file_name)
 		SELECT COALESCE(array_agg(file_name), '{}') FROM gone`).Scan(pq.Array(&names))
 	if err != nil {

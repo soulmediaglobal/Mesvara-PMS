@@ -106,6 +106,12 @@ func TestHakAkses(t *testing.T) {
 	c := ok(do("POST", "/api/kandidat", obj{"candidate": obj{"name": "Sinta", "ktp": []any{ktp}, "cv": []any{cv}, "contract": []any{contract}, "pay": 2500000, "payPer": "bulan"}}))["candidate"].(obj)
 	candidate := "/api/kandidat/" + jsonNum(c["id"])
 
+	staff := "/api/karyawan/" + jsonNum(ok(do("GET", "/api/karyawan", nil))["employees"].([]any)[0].(obj)["id"])
+	face, idCard := document(), document()
+	ok(do("PUT", staff+"/foto", obj{"photo": face}))
+	ok(do("PUT", staff+"/gaji", obj{"pay": 4100000, "payPer": "bulan", "bank": "BCA", "accountNumber": "7770001112", "version": 1}))
+	ok(do("PUT", staff+"/dokumen", obj{"ktp": []any{idCard}, "version": 2}))
+
 	key, err := openVault("", t.TempDir()+"/kunci.txt")
 	if err != nil {
 		t.Fatal(err)
@@ -156,7 +162,7 @@ func TestHakAkses(t *testing.T) {
 	foto := func(id any) string { return "GET /api/foto/" + jsonNum(id) }
 	saveAll := []string{"PUT " + path + "/orang", "PUT " + path + "/identitas", "POST " + path + "/rekening", "POST " + path + "/listing", "PUT " + path + "/harga", "PUT " + path + "/harga-ota",
 		"PUT " + path + "/arus-kas", "POST " + path + "/pocket", "POST " + path + "/modal", "PUT " + path + "/banner", "POST /api/villa", "PUT " + villa, "PUT " + villa + "/agreement", "POST /api/pemilik/cari",
-		"POST /api/karyawan", "POST /api/posisi", "POST /api/kandidat", "PUT " + candidate, "POST /api/berkas/foto", "POST /api/pengguna", "PUT /api/manajemen", "POST /api/vendor", "POST /api/akun-sosmed",
+		"POST /api/karyawan", "PUT " + staff, "PUT " + staff + "/foto", "PUT " + staff + "/gaji", "PUT " + staff + "/dokumen", "GET " + staff + "/dokumen", "GET /api/berkas/" + jsonNum(idCard), "GET /api/berkas/" + jsonNum(face), "POST /api/posisi", "POST /api/kandidat", "PUT " + candidate, "POST /api/berkas/foto", "POST /api/pengguna", "PUT /api/manajemen", "POST /api/vendor", "POST /api/akun-sosmed",
 		"GET /api/pengguna", "GET /api/manajemen", "GET /api/rekening-manajemen", "GET /api/akun-sosmed", "GET /api/pengaturan-property", "GET /api/vendor", "GET /api/log-aktivitas"}
 
 	// Admin: semuanya kecuali Log Aktivitas.
@@ -167,7 +173,10 @@ func TestHakAkses(t *testing.T) {
 	// Finance: Kegiatan dan Arus Kas bisa diubah, sisanya hanya dilihat. Tanpa KTP.
 	finance := enter("Finance")
 	want("Finance", finance, 403, append(saveAll, "PUT "+path+"/tim", "POST "+path+"/ruangan", "POST "+path+"/fasilitas", "POST "+span, "POST "+path+"/hitung", "GET /api/berkas/"+jsonNum(ktp))...)
-	want("Finance", finance, 200, "GET "+path, "GET "+villa, "GET /api/villa", "GET /api/pilihan", "GET /api/peta", "GET "+path+"/arus-kas", "GET "+path+"/kegiatan", "GET "+span, "GET /api/karyawan", "GET /api/kandidat", "GET "+candidate)
+	want("Finance", finance, 200, "GET "+path, "GET "+villa, "GET /api/villa", "GET /api/pilihan", "GET /api/peta", "GET "+path+"/arus-kas", "GET "+path+"/kegiatan", "GET "+span, "GET /api/karyawan", "GET /api/kandidat", "GET "+candidate, "GET "+staff+"/gaji")
+	if code, _, _ := finance("GET", staff+"/foto", nil); code != 404 { // boleh, tapi filenya ada di folder lain
+		t.Errorf("Finance, foto karyawan: %d", code)
+	}
 	want("Finance", finance, 422, "POST "+path+"/kegiatan", "POST "+path+"/transaksi")
 	_, out, _ := finance("GET", path, nil)
 	if n := len(out["property"].(obj)["profile"].(obj)["accounts"].([]any)); n != 1 {
@@ -181,7 +190,7 @@ func TestHakAkses(t *testing.T) {
 
 	// Operasional: ruangan, tim, booking, kegiatan. Tanpa rekening, modal, saldo, Pendaftaran, dan PKS.
 	ops := enter("Operasional")
-	want("Operasional", ops, 403, append(saveAll, "GET /api/villa", "GET "+villa, "GET /api/kandidat", "GET "+candidate, "GET /api/peta", "POST "+path+"/transaksi", "GET /api/berkas/"+jsonNum(ktp), foto(secret))...)
+	want("Operasional", ops, 403, append(saveAll, "GET /api/villa", "GET "+villa, "GET /api/kandidat", "GET "+candidate, "GET "+staff+"/gaji", "GET "+staff+"/foto", "GET /api/peta", "POST "+path+"/transaksi", "GET /api/berkas/"+jsonNum(ktp), foto(secret))...)
 	want("Operasional", ops, 422, "POST "+path+"/kegiatan", "POST "+path+"/ruangan")
 	want("Operasional", ops, 200, "GET /api/property", "GET "+path, "GET "+span, "GET "+path+"/kegiatan", "GET /api/karyawan", "GET /api/pilihan")
 	_, out, body := ops("GET", path, nil)
@@ -195,7 +204,7 @@ func TestHakAkses(t *testing.T) {
 		t.Errorf("Operasional butuh nama dompet: %v", out)
 	}
 	_, out, body = ops("GET", "/api/karyawan", nil)
-	clean("Operasional", "karyawan", body, "raka@contoh.com", "Tetap")
+	clean("Operasional", "karyawan", body, "raka@contoh.com", "Tetap", `"photo":`+jsonNum(face), `"hasPay":true`)
 	if e := out["employees"].([]any)[0].(obj); e["name"] != "Raka" || e["phone"] != "+6281200000001" {
 		t.Errorf("Operasional, karyawan: %v", e)
 	}
@@ -216,7 +225,7 @@ func TestHakAkses(t *testing.T) {
 
 	// Cleaning Service: ruangan, jadwal, dan kegiatan, tanpa angka dan kontak.
 	cleaner := enter("Cleaning Service")
-	want("Cleaning Service", cleaner, 403, append(saveAll, "GET /api/villa", "GET "+villa, "GET /api/pilihan", "GET /api/karyawan", "GET /api/kandidat", "GET "+path+"/arus-kas", "GET /api/peta",
+	want("Cleaning Service", cleaner, 403, append(saveAll, "GET /api/villa", "GET "+villa, "GET /api/pilihan", "GET /api/karyawan", "GET "+staff+"/gaji", "GET "+staff+"/foto", "GET /api/kandidat", "GET "+path+"/arus-kas", "GET /api/peta",
 		"POST "+path+"/kegiatan", "POST "+path+"/ruangan", "PUT "+path+"/tim", "POST "+span, "POST "+path+"/hitung", "POST "+villa+"/foto", foto(proof), foto(secret))...)
 	private := []string{"Budi", "5550001112", "81234567890", "1500000", "3800000", "300000", "catatan-tamu"}
 	for _, to := range []string{"/api/property", path, span, path + "/kegiatan"} {

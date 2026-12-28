@@ -144,10 +144,12 @@ func (s *server) getPhoto(w http.ResponseWriter, r *http.Request, _ User) {
 
 // sendFile mengirim file dari satu tabel. Nama tabelnya selalu dari kode, bukan dari isian.
 func (s *server) sendFile(w http.ResponseWriter, r *http.Request, table string) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
+	if id, ok := pathID(w, r); ok {
+		s.sendFileID(w, r, table, id)
 	}
+}
+
+func (s *server) sendFileID(w http.ResponseWriter, r *http.Request, table string, id int64) {
 	var name, contentType, original string
 	err := s.auth.db.QueryRowContext(r.Context(), `SELECT file_name, content_type, COALESCE(original_name, '') FROM `+table+` WHERE id = $1`, id).
 		Scan(&name, &contentType, &original)
