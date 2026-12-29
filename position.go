@@ -20,7 +20,7 @@ func (v *Villas) Positions(ctx context.Context) ([]Position, error) {
 	list := []Position{}
 	err := v.each(ctx, `SELECT p.id, p.name, count(e.id) FILTER (WHERE e.active), count(e.id) FILTER (WHERE NOT e.active),
 			(SELECT count(*) FROM candidates WHERE position_id = p.id)
-		FROM positions p LEFT JOIN employees e ON e.position_id = p.id WHERE p.id > $1 GROUP BY p.id ORDER BY lower(p.name)`, 0, func(rows *sql.Rows) error {
+		FROM positions p LEFT JOIN employees e ON e.position_id = p.id AND NOT e.super WHERE p.id > $1 GROUP BY p.id ORDER BY lower(p.name)`, 0, func(rows *sql.Rows) error {
 		var p Position
 		err := rows.Scan(&p.ID, &p.Name, &p.Active, &p.Inactive, &p.Applying)
 		list = append(list, p)

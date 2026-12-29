@@ -1,4 +1,4 @@
-<!-- Menu Karyawan: ringkasan, daftar, halaman tiap orang di /karyawan/{nomor}/{tab}, posisi di /karyawan/posisi, dan rekrutmen di /karyawan/rekrutmen. -->
+<!-- Menu Karyawan: ringkasan dan daftar di /karyawan/data, halaman tiap orang di /karyawan/{nomor}/{tab}, posisi di /karyawan/posisi, dan rekrutmen di /karyawan/rekrutmen. -->
 <script>
   import './config.css';
   import EmployeeForm from './EmployeeForm.svelte';
@@ -12,8 +12,9 @@
   let { path, open, go } = $props();
 
   const BASE = '/karyawan';
+  const LIST = `${BASE}/data`;
   let parts = $derived(path.slice(BASE.length + 1).split('/'));
-  let id = $derived(parts[0]);
+  let id = $derived(parts[0] === 'data' ? '' : parts[0]);
   let recruit = $derived(id === 'rekrutmen' ? (parts[1] ?? '') : ''); // nomor calon, atau "baru"
   let data = $state.raw(null); // { employees, gaps, positions }
   let error = $state('');
@@ -29,8 +30,9 @@
   };
   let employees = $derived(data?.employees ?? []);
   let shown = $derived(employees.filter((e) => words.every((w) => `${e.name} ${e.position} ${e.status} ${tasks(e).flat(2).join(' ')}`.toLowerCase().includes(w))));
+  let supers = $derived(shown.filter((e) => e.super)); // hanya dikirim ke r00t
   let owners = $derived(shown.filter((e) => e.owner));
-  let active = $derived(employees.filter((e) => e.active && !e.owner));
+  let active = $derived(employees.filter((e) => e.active && !e.owner && !e.super));
   let counts = $derived([
     ...EMPLOYEE_STATUSES.map((s) => [s.key, active.filter((e) => e.status === s.key).length]),
     ['Status belum diisi', active.filter((e) => !e.status).length],
@@ -64,9 +66,9 @@
           <div class={['person', 'brief', !e.active && 'off']}><div><h3>{e.name}</h3><p class="soft">{e.owner ? 'Owner Mesvara' : e.position || 'Posisi belum diisi'}</p></div><p>{e.phone || '-'}</p><p class={e.active ? 'good' : 'warn'}>{e.active ? 'Aktif' : 'Nonaktif'}</p></div>
           {:else}
           <a class={['person', !e.active && 'off']} href="{BASE}/{e.id}" onclick={(event) => open(event, `${BASE}/${e.id}`)}>
-            <div><h3>{e.name}</h3><p class="soft">{e.owner ? 'Owner Mesvara' : e.position || 'Posisi belum diisi'}</p></div>
+            <div><h3>{e.name}</h3><p class="soft">{e.super ? 'Super Admin' : e.owner ? 'Owner Mesvara' : e.position || 'Posisi belum diisi'}</p></div>
             <div><p>{e.phone || '-'}</p>{#if !e.owner}<p class="soft">{e.status || 'Status kerja belum diisi'}</p>{/if}</div>
-            <div class="tasks">{#each tasks(e) as [property, roles] (property)}<p>{property}<span class="soft">{roles.join(', ')}</span></p>{:else}<p class="soft">Belum memegang property</p>{/each}</div>
+            <div class="tasks">{#if e.super}<p class="soft">Hanya terlihat oleh r00t</p>{:else}{#each tasks(e) as [property, roles] (property)}<p>{property}<span class="soft">{roles.join(', ')}</span></p>{:else}<p class="soft">Belum memegang property</p>{/each}{/if}</div>
             <p class={e.active ? 'good' : 'warn'}>{e.active ? 'Aktif' : 'Nonaktif'}</p>
             <span class="more">Lihat detail</span>
           </a>
@@ -77,7 +79,7 @@
   {#if person}{#key person.id}<EmployeePage employee={person} positions={data.positions} tab={parts[1] ?? ''} {flash} {open} onSaved={saved} onReload={load} />{/key}
   {:else}
     <div class="cfg bare">
-      <a class="back" href={BASE} onclick={(e) => open(e, BASE)}><span aria-hidden="true">←</span> Kembali ke daftar</a>
+      <a class="back" href={LIST} onclick={(e) => open(e, LIST)}><span aria-hidden="true">←</span> Kembali ke daftar</a>
       {#if error}<p class="notice" role="alert">{error} <button type="button" onclick={load}>Coba lagi</button></p>{:else if data}<p class="notice">Karyawan ini tidak ditemukan.</p>{/if}
     </div>
   {/if}
@@ -87,8 +89,8 @@
     {#if recruit}<a class="back" href="{BASE}/rekrutmen" onclick={(e) => open(e, `${BASE}/rekrutmen`)}><span aria-hidden="true">←</span> Kembali ke daftar calon</a>
     {:else}<div class="top"><h1>Rekrutmen</h1>{#if edits('rekrutmen')}<a class="gold" href="{BASE}/rekrutmen/baru" onclick={(e) => open(e, `${BASE}/rekrutmen/baru`)}>Tambah calon karyawan</a>{/if}</div>{/if}
   {:else if id === 'posisi'}<div class="top"><h1>Setting Posisi Karyawan</h1></div>
-  {:else if id}<a class="back" href={BASE} onclick={(e) => open(e, BASE)}><span aria-hidden="true">←</span> Kembali ke daftar</a>
-  {:else}<div class="top"><h1>Karyawan</h1>{#if !adding && edits('karyawan')}<div class="do"><button type="button" class="edge" onclick={() => { adding = true; flash = ''; }}>Tambah yang sudah bekerja</button><a class="gold" href="{BASE}/rekrutmen/baru" onclick={(e) => open(e, `${BASE}/rekrutmen/baru`)}>Rekrut karyawan baru</a></div>{/if}</div>{/if}
+  {:else if id}<a class="back" href={LIST} onclick={(e) => open(e, LIST)}><span aria-hidden="true">←</span> Kembali ke daftar</a>
+  {:else}<div class="top"><h1>Data Karyawan</h1>{#if !adding && edits('karyawan')}<div class="do"><button type="button" class="edge" onclick={() => { adding = true; flash = ''; }}>Tambah yang sudah bekerja</button><a class="gold" href="{BASE}/rekrutmen/baru" onclick={(e) => open(e, `${BASE}/rekrutmen/baru`)}>Rekrut karyawan baru</a></div>{/if}</div>{/if}
   {#if flash}<p class="flash" role="status">{flash}</p>{/if}
 
   {#if error}
@@ -114,13 +116,17 @@
         </section>
       </div>
       <label class="find"><span>Cari</span><input type="search" bind:value={search} placeholder={reads('karyawan') ? 'Nama, posisi, atau property' : 'Nama atau posisi'} autocomplete="off" /></label>
+      {#if supers.length}
+        <h2>Super Admin</h2>
+        <div class="list">{#each supers as e (e.id)}{@render row(e)}{/each}</div>
+      {/if}
       {#if owners.length}
         <h2>Owner Mesvara</h2>
         <div class="list">{#each owners as e (e.id)}{@render row(e)}{/each}</div>
-        <h2>Karyawan</h2>
       {/if}
+      {#if supers.length || owners.length}<h2>Karyawan</h2>{/if}
       <div class="list">
-        {#each shown.filter((e) => !e.owner) as e (e.id)}{@render row(e)}
+        {#each shown.filter((e) => !e.owner && !e.super) as e (e.id)}{@render row(e)}
         {:else}
           <p class="notice">{#if words.length}Tidak ada karyawan yang cocok. <button type="button" onclick={() => (search = '')}>Tampilkan semua</button>{:else}Belum ada karyawan.{/if}</p>
         {/each}

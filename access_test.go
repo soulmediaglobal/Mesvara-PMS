@@ -19,7 +19,7 @@ func TestHakAksesMencakupSemua(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	free := []string{"POST /api/login", "POST /api/logout", "GET /api/me", "PUT /api/password"}
+	free := []string{"POST /api/login", "POST /api/logout", "GET /api/me", "GET /api/me/foto", "PUT /api/password"}
 	routes := map[string]bool{}
 	for _, m := range regexp.MustCompile(`"((?:GET|POST|PUT|DELETE|PATCH) /api/[^"]+)", (s\.\w+)`).FindAllStringSubmatch(string(src), -1) {
 		routes[m[1]] = true
@@ -255,5 +255,57 @@ func TestHakAkses(t *testing.T) {
 	_, out, _ = ops("GET", "/api/me", nil)
 	if a := out["user"].(obj)["access"].(obj); a["booking"] != "ubah" || a["profile"] != "sebagian" || a["arus-kas"] != nil {
 		t.Errorf("hak akses untuk tampilan: %v", a)
+	}
+}
+
+// Beranda menyapa dengan nama pegawainya, atau nama di akunnya.
+func TestNamaAkun(t *testing.T) {
+	db, _, h := setup(t)
+	mustExec(t, db, `UPDATE employees SET user_id = NULL`)
+	mustExec(t, db, `UPDATE users SET name = 'Nama Akun' WHERE username = 'r00t'`)
+	t.Cleanup(func() {
+		db.Exec(`DELETE FROM employees WHERE name = 'Nama Pegawai'`)
+		db.Exec(`UPDATE users SET name = NULL WHERE username = 'r00t'`)
+	})
+	res := login(h, "r00t", goodPassword, false)
+	name := func(w *httptest.ResponseRecorder) string {
+		var out struct{ User User }
+		json.Unmarshal(w.Body.Bytes(), &out)
+		return out.User.Name
+	}
+	if got := name(res); got != "Nama Akun" {
+		t.Errorf("setelah login: %q", got)
+	}
+	mustExec(t, db, `INSERT INTO employees (name, user_id) SELECT 'Nama Pegawai', id FROM users WHERE username = 'r00t'`)
+	if got := name(me(h, res.Result().Cookies()[0])); got != "Nama Pegawai" {
+		t.Errorf("dari pegawai: %q", got)
+	}
+}
+
+// Foto di Beranda hanya foto akun yang sedang masuk, termasuk untuk yang tidak punya akses ke menu Karyawan.
+func TestFotoSendiri(t *testing.T) {
+	db, _, h := setup(t)
+	mustExec(t, db, `TRUNCATE employees, candidates, candidate_files CASCADE`)
+	t.Cleanup(func() { mustExec(t, db, `TRUNCATE employees, candidates, candidate_files, sessions CASCADE`) })
+	cookie := login(h, "r00t", goodPassword, false).Result().Cookies()[0]
+	get := func(in bool) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", "/api/me/foto", nil)
+		if in {
+			r.AddCookie(cookie)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	wantCode(t, "tanpa login", get(false), 401)
+	mustExec(t, db, `INSERT INTO candidate_files (file_name, content_type, created_by) SELECT 'lain.jpg', 'image/jpeg', id FROM users WHERE username = 'r00t'`)
+	mustExec(t, db, `INSERT INTO employees (name, photo_id) SELECT 'Orang Lain', id FROM candidate_files`)
+	wantCode(t, "belum tersambung", get(true), 404)
+	mustExec(t, db, `INSERT INTO employees (name, user_id) SELECT 'Sendiri', id FROM users WHERE username = 'r00t'`)
+	wantCode(t, "belum ada foto", get(true), 404)
+	var out struct{ User User }
+	json.Unmarshal(me(h, cookie).Body.Bytes(), &out)
+	if out.User.Photo != nil || out.User.EmployeeID == nil {
+		t.Errorf("isi /api/me: %+v", out.User)
 	}
 }

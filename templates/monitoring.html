@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monitoring PMS Mesvara</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#030a10;--pane:#07131c;--line:#16384a;--hair:#0f2633;--ink:#e3f3f8;--mid:#9dbcc8;--dim:#7898a6;--cy:#58d6ee;
+--ok:#14a38b;--part:#c98500;--own:#7a7fe6;--no:#dd4b72;--mono:ui-monospace,"SF Mono",Menlo,monospace}
+*{box-sizing:border-box}
+html{color-scheme:dark}
+body{margin:0;background:radial-gradient(1100px 620px at 50% 330px,#0b2736 0,transparent 70%),var(--bg);color:var(--ink);font:14px/1.5 -apple-system,"Helvetica Neue",Arial,sans-serif}
+.wrap{max-width:1480px;margin:0 auto;padding:22px 26px 60px}
+h1,h2,h3,p{margin:0}
+header{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;border-bottom:1px solid var(--line);padding-bottom:12px}
+h1{font-size:21px;font-weight:600;letter-spacing:.01em}
+header a{color:var(--cy);text-underline-offset:3px}
+#live{margin-left:auto;color:var(--mid);font-size:13px}
+#live i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:8px;box-shadow:0 0 10px var(--ok)}
+#live.bad i{background:var(--no);box-shadow:0 0 10px var(--no)}
+#warn:not(:empty){margin-top:14px;border-left:3px solid var(--part);background:#1d1605;padding:10px 14px}
+#warn ul{margin:4px 0 0;padding-left:18px}
+.pane{position:relative;background:linear-gradient(180deg,#0a1c28e6,#07131ce6);border:1px solid var(--line);padding:16px 18px;min-width:0}
+.pane:before,.pane:after{content:"";position:absolute;width:12px;height:12px;border:2px solid var(--cy);pointer-events:none}
+.pane:before{left:-1px;top:-1px;border-right:0;border-bottom:0}
+.pane:after{right:-1px;bottom:-1px;border-left:0;border-top:0}
+h2{font-size:15px;font-weight:600;margin-bottom:12px}
+.cards{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin:18px 0 14px}
+.card p{color:var(--mid);font-size:13px}
+.card b{display:block;font:600 31px/1.25 var(--mono);font-variant-numeric:tabular-nums}
+.card small{color:var(--dim);font-size:12.5px}
+.card.hot b{color:#ff8fab}
+.main{display:grid;grid-template-columns:300px minmax(0,1fr) 340px;gap:14px}
+.stackcol{display:grid;gap:14px;align-content:stretch}
+.ring{display:flex;flex-direction:column;align-items:center}
+.ring h2{align-self:flex-start}
+.ring svg{width:158px}
+.keys{list-style:none;margin:10px 0 0;padding:0;width:100%}
+.keys li{display:flex;gap:9px;align-items:center;padding:2px 0;color:var(--mid)}
+.keys b{margin-left:auto;font-family:var(--mono);color:var(--ink);font-weight:500}
+i.dot{flex:none;width:10px;height:10px;border-radius:2px;display:inline-block}
+.map{display:flex;flex-direction:column}
+.map svg{width:100%;height:auto;display:block}
+.map .node{cursor:pointer}
+.map .node text{fill:#b9d3dd;font-size:15px}
+.map .node:hover text,.map .node.on text,.map .node:focus text{fill:#fff}
+.map .node:focus{outline:none}
+.map .node:focus-visible circle.halo{stroke:#fff}
+.map path{fill:none;transition:opacity .15s}
+.maphead{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin-bottom:4px}
+.maphead h2{margin:0}
+button,select,input{font:inherit;color:var(--ink);background:#0a1f2c;border:1px solid var(--line);padding:6px 11px;border-radius:2px}
+button{cursor:pointer}
+button:hover{border-color:var(--cy)}
+:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+.tog{display:flex;flex-wrap:wrap;gap:6px}
+.tog button{display:flex;align-items:center;gap:7px;font-size:13px;padding:4px 9px;color:var(--mid)}
+.tog button[aria-pressed=false]{opacity:.45;text-decoration:line-through}
+.first ol{list-style:none;margin:0;padding:0}
+.first li{padding:13px 0;border-top:1px solid var(--hair);display:grid;grid-template-columns:34px 1fr;gap:4px 10px}
+.first li:first-child{border:0;padding-top:0}
+.first .n{font:600 25px/1.1 var(--mono);color:#ff8fab}
+.first p{color:var(--mid);font-size:13px;grid-column:2}
+.first b{font-weight:600}
+.first button{grid-column:2;justify-self:start;font-size:13px;padding:3px 9px;margin-top:3px}
+.three{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:14px;margin-top:14px}
+.bar{display:grid;grid-template-columns:138px 1fr 30px;gap:10px;align-items:center;padding:3px 0;font-size:13px;width:100%;background:none;border:0;text-align:left;color:var(--mid)}
+button.bar:hover{color:#fff}
+.bar .track{display:flex;gap:2px;height:13px}
+.bar .track i{display:block;height:100%;min-width:3px}
+.bar .track i:last-child{border-radius:0 4px 4px 0}
+.bar b{font:500 13px var(--mono);color:var(--ink);text-align:right}
+.wide .bar{grid-template-columns:200px 1fr 30px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:10px;color:var(--mid);font-size:12.5px}
+.legend span{display:flex;gap:7px;align-items:center}
+#detail{margin-top:14px}
+.tabs{display:flex;gap:22px;border-bottom:1px solid var(--line);margin-bottom:14px}
+.tabs button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;padding:4px 0 9px;color:var(--mid);font-size:15px}
+.tabs button[aria-selected=true]{color:#fff;border-color:#f0c04c}
+.filter{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px}
+.filter label{display:grid;gap:3px;color:var(--mid);font-size:12.5px}
+.filter input{width:230px}
+.count{margin-left:auto;color:var(--mid)}
+.scroll{overflow:auto;max-height:78vh}
+thead th{position:sticky;top:0;background:#081822}
+#map{margin:auto 0}
+table{border-collapse:collapse;width:100%;min-width:1080px}
+th{text-align:left;font-weight:500;color:var(--dim);font-size:12.5px;padding:8px 12px 8px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+td{vertical-align:top;padding:10px 12px 10px 0;border-bottom:1px solid var(--hair);font-size:13.5px}
+td small{display:block;color:var(--dim);font-size:12.5px}
+td .soft{color:var(--mid)}
+td.id{white-space:nowrap;font-family:var(--mono);font-size:12.5px;color:var(--dim)}
+.chip{display:inline-flex;gap:7px;align-items:center;white-space:nowrap}
+.ar{color:var(--cy);padding:0 3px}
+.role{font-size:12.5px;white-space:nowrap}
+.role b{color:var(--dim);font-weight:400}
+.words{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:14px;margin-top:14px}
+.words p,.words li{color:var(--mid)}
+.words p+p{margin-top:8px}
+.words ul{margin:0;padding-left:18px}
+.words li b{color:var(--ink);font-weight:600}
+#tip{position:fixed;z-index:9;max-width:320px;background:#0d2938;border:1px solid var(--cy);padding:9px 12px;font-size:13px;pointer-events:none;display:none}
+#tip small{color:var(--mid);display:block}
+@media(max-width:1340px){.main{grid-template-columns:248px minmax(0,1fr) 276px}#map{margin:0}.map .node text{font-size:18.5px}}
+@media(max-width:1180px){.main{grid-template-columns:1fr 1fr}.map{grid-column:1/-1;order:-1}.three,.words{grid-template-columns:1fr}.cards{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:700px){.wrap{padding:16px 14px 40px}.main{grid-template-columns:minmax(0,1fr)}.cards{grid-template-columns:repeat(2,1fr)}#live{margin-left:0}.filter input,.filter label{width:100%}.map .node text{font-size:22px}.bar,.wide .bar{grid-template-columns:118px 1fr 26px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>Monitoring PMS Mesvara</h1><a href="/">Kembali ke PMS</a><p id="live" role="status">Membaca Excel</p></header>
+  <div id="warn"></div>
+  <div id="app"></div>
+</div>
+<div id="tip"></div>
+<script>
+const OK = 'Sudah nyambung', PART = 'Sebagian', OWN = 'Sengaja dipisah', NO = 'Belum';
+const LINK = [[OK, '--ok'], [PART, '--part'], [OWN, '--own'], [NO, '--no']];
+const FEAT = [['Jadi', '--ok'], ['Sebagian', '--part'], ['Belum ada', '--no']];
+const NOW = 'Sambungkan sekarang', ADVICE = [NOW, 'Nanti', 'Biarkan berdiri sendiri', 'Tidak perlu tindakan'];
+const ROLES = ['r00t', 'Admin', 'Finance', 'Operasional', 'Cleaning Service', 'Staf Lain'];
+const LEVEL = [['Ubah', '#4fb7d6'], ['Lihat', '#2d7893'], ['Sebagian', '#1f4a5c']];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const v = (c) => (c.startsWith('--') ? `var(${c})` : c);
+const count = (list, key, value) => list.filter((x) => x[key] === value).length;
+const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+const uniq = (list) => [...new Set(list.filter(Boolean))];
+const dot = (c) => `<i class="dot" style="background:${v(c)}"></i>`;
+const colorOf = (set, name) => set.find(([n]) => n === name)?.[1] ?? '#7898a6';
+const $ = (s) => document.querySelector(s);
+
+let F = [], H = [], stamp = '', tab = 'hubungan';
+let hidden = new Set();
+const blank = () => ({ q: '', modul: '', status: '', saran: '', kapan: '', menu: '', role: '' });
+let pick = blank();
+
+function ring(title, set, list) {
+  const total = list.length, first = count(list, 'Status', set[0][0]);
+  let from = 0;
+  const R = 58, C = 2 * Math.PI * R;
+  const arcs = set.map(([name, color]) => {
+    const n = count(list, 'Status', name), part = total ? n / total : 0;
+    const out = n ? `<circle cx="80" cy="80" r="${R}" fill="none" stroke="${v(color)}" stroke-width="15" stroke-dasharray="${Math.max(1, part * C - 2)} ${C}" stroke-dashoffset="${-from * C}" transform="rotate(-90 80 80)"><title>${esc(name)}: ${n}</title></circle>` : '';
+    from += part;
+    return out;
+  }).join('');
+  const ticks = Array.from({ length: 60 }, (_, i) => `<line x1="80" y1="4" x2="80" y2="${i % 5 ? 7 : 10}" stroke="#1f5168" transform="rotate(${i * 6} 80 80)"/>`).join('');
+  return `<section class="pane ring"><h2>${title}</h2><svg viewBox="0 0 160 160" role="img" aria-label="${title}: ${set.map(([n]) => `${n} ${count(list, 'Status', n)}`).join(', ')}">${ticks}${arcs}
+    <text x="80" y="83" text-anchor="middle" fill="#e3f3f8" style="font:600 28px var(--mono)">${pct(first, total)}%</text><text x="80" y="101" text-anchor="middle" fill="#9dbcc8" font-size="11">${esc(set[0][0].toLowerCase().replace('sudah ', ''))}</text></svg>
+    <ul class="keys">${set.map(([n, c]) => `<li>${dot(c)}${esc(n)}<b>${count(list, 'Status', n)}</b></li>`).join('')}</ul></section>`;
+}
+
+const RING = ['Konfigurasi', 'Vendor', 'Rekening Manajemen', 'Keuangan', 'Arus Kas', 'Intisari', 'Dashboard', 'Booking', 'Harga Sewa', 'Ruangan & Fasilitas', 'Kegiatan', 'Tim Pengelola', 'Karyawan', 'Rekrutmen', 'Absensi', 'Akun & Akses', 'Log Aktivitas', 'Profile Property', 'Pendaftaran'];
+function map() {
+  const mods = uniq([...F.map((x) => x['Modul']), ...H.flatMap((x) => [x['Modul asal'], x['Modul tujuan']])]).sort((a, b) => (RING.indexOf(a) + 99) % 99 - (RING.indexOf(b) + 99) % 99);
+  const W = 780, T = 690, cx = W / 2, cy = T / 2, rx = 232, ry = 290;
+  const at = Object.fromEntries(mods.map((m, i) => { const a = (i / mods.length) * 2 * Math.PI - Math.PI / 2; return [m, { x: cx + rx * Math.cos(a), y: cy + ry * Math.sin(a), a }]; }));
+  const seen = {};
+  const order = [OK, OWN, PART, NO];
+  const paths = [...H].sort((a, b) => (a['Saran'] === NOW) - (b['Saran'] === NOW) || order.indexOf(a['Status']) - order.indexOf(b['Status'])).map((x) => {
+    const p = at[x['Modul asal']], q = at[x['Modul tujuan']];
+    if (!p || !q || hidden.has(x['Status'])) return '';
+    const key = [x['Modul asal'], x['Modul tujuan']].sort().join('|'), n = (seen[key] = (seen[key] ?? -1) + 1);
+    let d;
+    if (p === q) {
+      const s = 17 + n * 6, ux = Math.cos(p.a), uy = Math.sin(p.a);
+      d = `M${p.x} ${p.y}C${p.x - ux * s * 2 - uy * s} ${p.y - uy * s * 2 + ux * s} ${p.x - ux * s * 2 + uy * s} ${p.y - uy * s * 2 - ux * s} ${p.x} ${p.y}`;
+    } else {
+      const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2, l = Math.hypot(q.x - p.x, q.y - p.y), o = (n % 2 ? -1 : 1) * Math.ceil(n / 2) * 13;
+      d = `M${p.x} ${p.y}Q${mx + (cx - mx) * .55 + ((q.y - p.y) / l) * o} ${my + (cy - my) * .55 - ((q.x - p.x) / l) * o} ${q.x} ${q.y}`;
+    }
+    const hot = x['Saran'] === NOW, quiet = x['Status'] === OK;
+    const mine = !pick.modul || [x['Modul asal'], x['Modul tujuan']].includes(pick.modul);
+    return `<g data-link="${esc(x['ID'])}"><path d="${d}" stroke="${v(colorOf(LINK, x['Status']))}" stroke-width="${hot ? 4 : 1.8}" opacity="${mine ? (quiet ? .42 : .92) : .07}"/><path d="${d}" stroke="transparent" stroke-width="11"/></g>`;
+  }).join('');
+  const nodes = mods.map((m) => {
+    const p = at[m], n = H.filter((x) => [x['Modul asal'], x['Modul tujuan']].includes(m)), open = n.filter((x) => x['Status'] !== OK).length;
+    const r = 7 + Math.sqrt(n.length) * 2.2, side = Math.cos(p.a), far = r + 9;
+    const anchor = side > .1 ? 'start' : side < -.1 ? 'end' : 'middle';
+    const x = p.x + (anchor === 'middle' ? 0 : Math.sign(side) * far), y = p.y + (anchor === 'middle' ? Math.sign(Math.sin(p.a)) * (far + 8) + 5 : 5);
+    return `<g class="node ${pick.modul === m ? 'on' : ''}" tabindex="0" role="button" aria-pressed="${pick.modul === m}" aria-label="${esc(m)}, ${n.length} hubungan, ${open} belum beres" data-mod="${esc(m)}"><circle class="halo" cx="${p.x}" cy="${p.y}" r="${r + 4}" fill="#07131c" stroke="${pick.modul === m ? '#fff' : '#2a6a83'}"/><circle cx="${p.x}" cy="${p.y}" r="${r}" fill="${n.length ? '#58d6ee' : '#2a4552'}" opacity=".9"/><text x="${x}" y="${y}" text-anchor="${anchor}">${esc(m)}</text></g>`;
+  }).join('');
+  return `<svg viewBox="0 0 ${W} ${T}" role="group" aria-label="Peta hubungan antar modul"><ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="none" stroke="#12313f"/><ellipse cx="${cx}" cy="${cy}" rx="${rx * .55}" ry="${ry * .55}" fill="none" stroke="#0e2632" stroke-dasharray="2 7"/>${paths}${nodes}</svg>`;
+}
+
+function bars(rows, set, attr) {
+  const top = Math.max(1, ...rows.map((r) => r.total));
+  return rows.map((r) => `<button type="button" class="bar" ${attr}="${esc(r.key ?? r.name)}" title="${esc(r.name)}: ${set.map(([n]) => `${n} ${r.n[n] ?? 0}`).join(', ')}"><span>${esc(r.name)}</span><span class="track">${set.map(([n, c]) => (r.n[n] ? `<i style="width:${(r.n[n] / top) * 100}%;background:${v(c)}"></i>` : '')).join('')}</span><b>${r.total}</b></button>`).join('');
+}
+const tally = (list, key) => { const n = {}; for (const x of list) n[x[key]] = (n[x[key]] ?? 0) + 1; return n; };
+const legend = (set) => `<p class="legend">${set.map(([n, c]) => `<span>${dot(c)}${esc(n)}</span>`).join('')}</p>`;
+
+function draw() {
+  const urgent = H.filter((x) => x['Saran'] === NOW).sort((a, b) => (Number(a['Urutan']) || 99) - (Number(b['Urutan']) || 99));
+  const later = H.filter((x) => x['Saran'] === 'Nanti'), open = H.filter((x) => x['Status'] !== OK);
+  const cards = [
+    ['Fitur jadi', count(F, 'Status', 'Jadi'), `dari ${F.length} fitur`],
+    ['Belum utuh', F.length - count(F, 'Status', 'Jadi'), `${count(F, 'Status', 'Sebagian')} sebagian, ${count(F, 'Status', 'Belum ada')} belum ada`],
+    ['Hubungan nyambung', count(H, 'Status', OK), `dari ${H.length} hubungan`],
+    ['Belum beres', open.length, `${count(H, 'Status', NO)} belum, ${count(H, 'Status', PART)} sebagian, ${count(H, 'Status', OWN)} sengaja`],
+    ['Sambungkan sekarang', urgent.length, 'rawan konflik kalau dibiarkan', urgent.length > 0],
+    ['Nanti', later.length, `${count(H, 'Saran', 'Biarkan berdiri sendiri')} lagi boleh berdiri sendiri`],
+  ];
+  const menus = uniq(F.map((x) => x['Menu'])).map((m) => { const l = F.filter((x) => x['Menu'] === m); return { name: m, total: l.length, n: tally(l, 'Status') }; });
+  const roles = ROLES.map((r) => { const l = F.filter((x) => LEVEL.some(([n]) => n === x[r])); return { name: r, total: l.length, n: tally(l, r) }; });
+  const waits = uniq(later.map((x) => x['Kapan'])).map((k) => { const l = later.filter((x) => x['Kapan'] === k); return { name: k, total: l.length, n: tally(l, 'Status') }; }).sort((a, b) => b.total - a.total);
+  $('#app').innerHTML = `
+  <div class="cards">${cards.map(([n, b, s, hot]) => `<div class="pane card ${hot ? 'hot' : ''}"><p>${n}</p><b>${b}</b><small>${s}</small></div>`).join('')}</div>
+  <div class="main">
+    <div class="stackcol">${ring('Status fitur', FEAT, F)}${ring('Status hubungan', LINK, H)}</div>
+    <section class="pane map"><div class="maphead"><h2>Peta hubungan</h2><div class="tog" role="group" aria-label="Garis yang ditampilkan">${LINK.map(([n, c]) => `<button type="button" data-hide="${n}" aria-pressed="${!hidden.has(n)}">${dot(c)}${n}</button>`).join('')}</div></div><div id="map">${map()}</div></section>
+    <section class="pane first"><h2>Kerjakan dulu</h2>${urgent.length ? `<ol>${urgent.map((x) => `<li><span class="n">${esc(x['Urutan'] ?? '-')}</span><b>${esc(x['Fitur asal'])} <span class="ar">→</span> ${esc(x['Fitur tujuan'])}</b><p>${esc(x['Cara menyambungkan'])}</p><button type="button" data-find="${esc(x['ID'])}">Lihat akibatnya</button></li>`).join('')}</ol>` : '<p>Tidak ada yang mendesak.</p>'}</section>
+  </div>
+  <div class="three">
+    <section class="pane"><h2>Fitur per menu</h2>${bars(menus, FEAT, 'data-menu')}${legend(FEAT)}</section>
+    <section class="pane wide"><h2>Kapan sisanya disambungkan</h2>${bars(waits, LINK, 'data-kapan')}${legend(LINK.slice(1))}</section>
+    <section class="pane"><h2>Fitur yang bisa dibuka</h2>${bars(roles, LEVEL, 'data-role')}${legend(LEVEL)}</section>
+  </div>
+  <section class="pane" id="detail"></section>
+  <div class="words">
+    <section class="pane"><h2>Ringkasan</h2>${story(urgent, later, open)}</section>
+    <section class="pane"><h2>Cara membaca</h2><ul><li><b>Sudah nyambung</b>: datanya terpakai otomatis.</li><li><b>Sebagian</b>: ada hubungannya, tapi belum utuh.</li><li><b>Sengaja dipisah</b>: keputusan Ray.</li><li><b>Belum</b>: tidak ada hubungannya di kode.</li><li>Garis tebal di peta: disarankan sekarang. Titik lebih besar: hubungannya lebih banyak.</li><li><b>Ubah</b>: bisa memakai penuh. <b>Lihat</b>: hanya membaca. <b>Sebagian</b>: sebagian isinya.</li></ul></section>
+    <section class="pane"><h2>Cara mengubah</h2><p>Ubah PMS-Data.xlsx, lalu simpan. Halaman ini ikut berubah dalam beberapa detik.</p><p>Baris boleh ditambah atau dihapus. Judul kolom dan nama tab jangan diganti.</p><p>Isi awalnya diperiksa dari kode commit b1fa0b3, 29 Desember 2026. Statusnya berarti ada di kode, belum berarti sudah diuji satu per satu.</p></section>
+  </div>`;
+  detail();
+}
+
+function story(urgent, later, open) {
+  const out = [`${count(F, 'Status', 'Jadi')} dari ${F.length} fitur sudah jadi, dan ${count(H, 'Status', OK)} dari ${H.length} hubungan sudah nyambung.`];
+  if (urgent.length) out.push(`Yang disarankan sekarang: ${urgent.map((x) => `${x['Fitur asal']} ke ${x['Fitur tujuan']}`).join(', ')}.`);
+  const n = {};
+  for (const x of open) for (const m of uniq([x['Modul asal'], x['Modul tujuan']])) n[m] = (n[m] ?? 0) + 1;
+  const top = Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  if (top.length) out.push(`Hubungan yang belum beres paling banyak ada di ${top.map(([m, k]) => `${m} (${k})`).join(', ')}.`);
+  if (later.length) out.push(`${later.length} hubungan bisa menunggu, dan ${count(H, 'Saran', 'Biarkan berdiri sendiri')} boleh berdiri sendiri.`);
+  return out.map((s) => `<p>${esc(s)}</p>`).join('');
+}
+
+const select = (key, label, list) => `<label>${label}<select data-pick="${key}"><option value="">Semua</option>${list.map((x) => `<option ${pick[key] === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>`;
+function detail() {
+  const links = tab === 'hubungan', all = links ? H : F;
+  const mods = uniq([...F.map((x) => x['Modul']), ...H.flatMap((x) => [x['Modul asal'], x['Modul tujuan']])]);
+  $('#detail').innerHTML = `<div class="tabs" role="tablist"><button type="button" role="tab" aria-selected="${links}" data-tab="hubungan">Hubungan</button><button type="button" role="tab" aria-selected="${!links}" data-tab="fitur">Fitur</button></div>
+  <div class="filter"><label>Cari<input type="search" id="q" value="${esc(pick.q)}" placeholder="Nama fitur, akibat, atau file"></label>${select('modul', 'Modul', mods)}${links ? '' : select('menu', 'Menu', uniq(F.map((x) => x['Menu'])))}${select('status', 'Status', (links ? LINK : FEAT).map(([n]) => n))}${links ? select('saran', 'Saran', ADVICE) + select('kapan', 'Kapan', uniq(H.map((x) => x['Kapan'])).filter((k) => k !== '-')) : select('role', 'Bisa dibuka', ROLES)}<button type="button" id="clear">Hapus filter</button><span class="count" id="count"></span></div><div class="scroll" id="rows"></div>`;
+  rows(all, links);
+}
+function rows() {
+  const links = tab === 'hubungan', all = links ? H : F;
+  const words = pick.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const list = all.filter((x) => (!pick.modul || (links ? [x['Modul asal'], x['Modul tujuan']] : [x['Modul']]).includes(pick.modul)) && (!pick.status || x['Status'] === pick.status)
+    && (links ? (!pick.saran || x['Saran'] === pick.saran) && (!pick.kapan || x['Kapan'] === pick.kapan) : (!pick.menu || x['Menu'] === pick.menu) && (!pick.role || LEVEL.some(([n]) => n === x[pick.role])))
+    && words.every((w) => Object.values(x).join(' ').toLowerCase().includes(w)));
+  $('#count').textContent = `${list.length} dari ${all.length}`;
+  const chip = (set, s) => `<span class="chip">${dot(colorOf(set, s))}${esc(s ?? '-')}</span>`;
+  $('#rows').innerHTML = !list.length ? '<p>Tidak ada yang cocok dengan filter ini.</p>' : links
+    ? `<table><thead><tr><th>ID</th><th>Dari dan ke</th><th>Yang mengalir</th><th>Status</th><th>Akibat kalau dibiarkan</th><th>Saran</th><th>Cara menyambungkan</th></tr></thead><tbody>${list.map((x) => `<tr><td class="id">${esc(x['ID'])}</td><td style="width:19%">${esc(x['Fitur asal'])} <span class="ar">→</span> ${esc(x['Fitur tujuan'])}<small>${esc(x['Modul asal'])} ke ${esc(x['Modul tujuan'])}</small></td><td style="width:13%" class="soft">${esc(x['Yang mengalir'])}</td><td>${chip(LINK, x['Status'])}</td><td style="width:27%">${esc(x['Akibat kalau dibiarkan'])}</td><td style="width:13%">${esc(x['Saran'])}${x['Kapan'] && !['-', 'Sekarang'].includes(x['Kapan']) ? `<small>${esc(x['Kapan'])}</small>` : ''}</td><td style="width:19%"><span class="soft">${esc(x['Cara menyambungkan'])}</span><small>${esc(x['Bukti di kode'])}</small></td></tr>`).join('')}</tbody></table>`
+    : `<table><thead><tr><th>ID</th><th>Menu</th><th>Fitur</th><th>Fungsi</th><th>Siapa yang bisa</th><th>Status</th><th>Catatan</th></tr></thead><tbody>${list.map((x) => `<tr><td class="id">${esc(x['ID'])}</td><td style="width:14%">${esc(x['Menu'])}<small>${esc(x['Sub menu / Tab'])}</small></td><td style="width:16%">${esc(x['Fitur'])}</td><td style="width:28%">${esc(x['Fungsi'])}</td><td>${ROLES.filter((r) => x[r] && x[r] !== '-').map((r) => `<div class="role"><b>${r}</b> ${esc(x[r])}</div>`).join('') || '<span class="soft">Belum ada</span>'}</td><td>${chip(FEAT, x['Status'])}</td><td style="width:20%"><span class="soft">${esc(x['Catatan'])}</span><small>${esc(x['Sumber di kode'])}</small></td></tr>`).join('')}</tbody></table>`;
+}
+function redraw() { detail(); $('#map').innerHTML = map(); }
+const show = () => $('#detail').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+function jump(next, to) { tab = to; pick = { ...blank(), ...next }; redraw(); show(); }
+function choose(m) { pick = { ...pick, modul: pick.modul === m ? '' : m }; redraw(); }
+
+document.addEventListener('click', (e) => {
+  const t = (s) => e.target.closest(s);
+  let x;
+  if ((x = t('[data-hide]'))) { const n = x.dataset.hide; hidden.has(n) ? hidden.delete(n) : hidden.add(n); x.setAttribute('aria-pressed', !hidden.has(n)); $('#map').innerHTML = map(); }
+  else if ((x = t('[data-mod]'))) choose(x.dataset.mod);
+  else if ((x = t('[data-link]'))) jump({ q: x.dataset.link }, 'hubungan');
+  else if ((x = t('[data-find]'))) jump({ q: x.dataset.find }, 'hubungan');
+  else if ((x = t('[data-menu]'))) jump({ menu: x.dataset.menu }, 'fitur');
+  else if ((x = t('[data-kapan]'))) jump({ kapan: x.dataset.kapan }, 'hubungan');
+  else if ((x = t('[data-role]'))) jump({ role: x.dataset.role }, 'fitur');
+  else if ((x = t('[data-tab]'))) { tab = x.dataset.tab; pick = { ...blank(), q: pick.q, modul: pick.modul }; redraw(); }
+  else if (t('#clear')) { pick = blank(); redraw(); }
+});
+document.addEventListener('keydown', (e) => { const x = e.target.closest?.('[data-mod]'); if (x && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); const m = x.dataset.mod; choose(m); document.querySelector(`[data-mod="${CSS.escape(m)}"]`)?.focus(); } });
+document.addEventListener('input', (e) => { if (e.target.id === 'q') { pick.q = e.target.value; rows(); } });
+document.addEventListener('change', (e) => { const k = e.target.dataset?.pick; if (k) { pick[k] = e.target.value; rows(); if (k === 'modul') $('#map').innerHTML = map(); } });
+document.addEventListener('mousemove', (e) => {
+  const x = e.target.closest?.('[data-link]'), m = e.target.closest?.('[data-mod]'), tip = $('#tip');
+  if (!x && !m) { tip.style.display = 'none'; return; }
+  if (x) { const l = H.find((h) => h['ID'] === x.dataset.link); tip.innerHTML = `${esc(l['Fitur asal'])} → ${esc(l['Fitur tujuan'])}<small>${esc(l['Status'])}. ${esc(l['Yang mengalir'])}</small>`; }
+  else { const n = H.filter((h) => [h['Modul asal'], h['Modul tujuan']].includes(m.dataset.mod)); tip.innerHTML = `${esc(m.dataset.mod)}<small>${n.length} hubungan, ${n.filter((h) => h['Status'] !== OK).length} belum beres</small>`; }
+  tip.style.display = 'block';
+  tip.style.left = `${Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 10)}px`;
+  tip.style.top = `${Math.min(e.clientY + 14, innerHeight - tip.offsetHeight - 10)}px`;
+});
+
+// Salah ketik di Excel disebutkan, supaya angkanya tidak diam-diam kurang.
+function check() {
+  const names = new Set(F.map((x) => x['Fitur'])), bad = [];
+  for (const x of F) if (!FEAT.some(([n]) => n === x['Status'])) bad.push(`Fitur ${x['ID'] ?? x['Fitur']}: status "${x['Status'] ?? 'kosong'}" tidak dikenal.`);
+  for (const x of H) {
+    const id = `Hubungan ${x['ID'] ?? ''}`;
+    if (!LINK.some(([n]) => n === x['Status'])) bad.push(`${id}: status "${x['Status'] ?? 'kosong'}" tidak dikenal.`);
+    if (!ADVICE.includes(x['Saran'])) bad.push(`${id}: saran "${x['Saran'] ?? 'kosong'}" tidak dikenal.`);
+    for (const k of ['Fitur asal', 'Fitur tujuan']) if (!names.has(x[k])) bad.push(`${id}: ${k.toLowerCase()} "${x[k] ?? 'kosong'}" tidak ada di tab Fitur.`);
+  }
+  $('#warn').innerHTML = bad.length ? `<b>${bad.length} isian Excel perlu dicek</b><ul>${bad.slice(0, 8).map((b) => `<li>${esc(b)}</li>`).join('')}</ul>` : '';
+}
+async function poll() {
+  if (document.hidden) { document.addEventListener('visibilitychange', poll, { once: true }); return; }
+  const live = $('#live');
+  try {
+    const res = await (await fetch(`/app-monitoring/data?stamp=${stamp}`)).json();
+    if (res.error) throw new Error(res.error);
+    if (!res.same) {
+      F = res.features ?? []; H = res.links ?? []; stamp = res.stamp;
+      const y = scrollY;
+      check(); draw(); scrollTo(0, y);
+    }
+    live.className = '';
+    live.innerHTML = `<i></i>Mengikuti Excel, terakhir disimpan ${new Date(Number(stamp)).toLocaleString('id-ID', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+  } catch (e) {
+    live.className = 'bad';
+    live.innerHTML = `<i></i>${esc(e instanceof TypeError ? 'Aplikasi PMS sedang mati. Nyalakan lagi dari Terminal.' : e.message)}`;
+  }
+  setTimeout(poll, 2000);
+}
+poll();
+</script>
+</body>
+</html>

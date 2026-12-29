@@ -49,7 +49,7 @@
     <div class="grid three">{@render left()}</div>
   {:else}
     <h2>{form.id ? 'Ubah data' : 'Karyawan yang sudah bekerja'}</h2>
-    <label class="same"><input type="checkbox" bind:checked={form.owner} />Owner Mesvara, bukan karyawan</label>
+    {#if !employee?.super}<label class="same"><input type="checkbox" bind:checked={form.owner} />Owner Mesvara, bukan karyawan</label>{/if}
     <h3>Pribadi</h3>
     <div class="grid three">
       <label class="field"><span>Nama</span><input bind:value={form.name} maxlength="80" autocomplete="off" aria-invalid={errors.name ? 'true' : undefined} />{@render wrong('name')}</label>

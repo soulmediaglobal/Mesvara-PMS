@@ -271,7 +271,7 @@ var auditColumns = map[string]string{
 	"cash_books.started_on": "Mulai pencatatan", "cash_books.opening_due": "Tagihan awal", "cash_books.opening_shared": "Bagi hasil sebelum pencatatan",
 	"cash_entries.from_id": "Dari", "cash_entries.to_id": "Ke", "cash_entries.booking_id": "Booking", "cash_entries.account_id": "Rekening pemilik", "cash_payouts.booking_id": "Tamu",
 
-	"employees.joined_on": "Tanggal masuk", "employees.left_on": "Tanggal keluar", "employees.person_id": "", "employees.owner": "Owner Mesvara", "employees.user_id": "Akun login",
+	"employees.joined_on": "Tanggal masuk", "employees.left_on": "Tanggal keluar", "employees.person_id": "", "employees.owner": "Owner Mesvara", "employees.super": "Super Admin", "employees.user_id": "Akun login",
 	"employees.photo_id": "Foto profil", "employees.emergency_name": "Kontak darurat", "employees.emergency_phone": "Nomor HP kontak darurat", "employee_documents.employee_id": "",
 	"management_accounts.purpose": "Penggunaan", "management_accounts.purpose_note": "Penggunaan lainnya", "management_accounts.opened_on": "Tanggal saldo awal", "opening": "Saldo awal",
 	"owner_accounts.owner_id": "", "pockets.party": "", "pockets.for_share": "Penampung bagi hasil",

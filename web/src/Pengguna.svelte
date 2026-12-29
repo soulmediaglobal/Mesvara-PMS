@@ -1,4 +1,4 @@
-<!-- Menu Manajemen Pengguna: akun login dari pegawai atau pengguna baru, dan sub menu Hak Akses (isinya dari access.go). -->
+<!-- Menu Manajemen Pengguna: Data Pengguna berisi akun login dari pegawai atau pengguna baru, dan sub menu Hak Akses (isinya dari access.go). -->
 <script>
   import './config.css';
   import './form.css';
@@ -116,7 +116,7 @@
 {#snippet reveal()}<label class="same see"><input type="checkbox" bind:checked={show} />Lihat password</label>{/snippet}
 
 <div class="cfg">
-  <div class="top"><h1>{access ? 'Hak Akses' : 'Manajemen Pengguna'}</h1>{#if data && !access && !form}<button type="button" class="gold" onclick={add}>Tambah pengguna</button>{/if}</div>
+  <div class="top"><h1>{access ? 'Hak Akses' : 'Data Pengguna'}</h1>{#if data && !access && !form}<button type="button" class="gold" onclick={add}>Tambah pengguna</button>{/if}</div>
   {#if flash}<p class="flash" role="status">{flash}</p>{/if}
   {#if failure && !form}<p class="warn fail" role="alert">{failure} <button type="button" onclick={reload}>Muat data terbaru</button></p>{/if}
 

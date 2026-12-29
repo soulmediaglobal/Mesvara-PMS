@@ -32,6 +32,7 @@ type Employee struct {
 	LeftOn      string       `json:"leftOn"`     // hanya untuk yang nonaktif
 	Active      bool         `json:"active"`
 	Owner       bool         `json:"owner"` // Owner Mesvara: bisa ditugaskan, tapi bukan karyawan
+	Super       bool         `json:"super"` // Super Admin: profil akun r00t, hanya dibaca dan hanya dikirim ke r00t
 	Version     int          `json:"version"`
 	CandidateID *int64       `json:"candidateId"` // data rekrutmennya, hanya dibaca
 	Assignments []Assignment `json:"assignments"` // sekarang dan yang sudah selesai, hanya dibaca
@@ -107,14 +108,14 @@ func (v *Villas) Employees(ctx context.Context) ([]Employee, error) {
 	}
 	list, index := []Employee{}, map[int64]int{}
 	err = v.each(ctx, `SELECT e.id, e.name, COALESCE(e.phone, ''), COALESCE(e.email, ''), COALESCE((SELECT username FROM users WHERE id = e.user_id), ''), e.position_id, COALESCE(p.name, ''), COALESCE(e.status, ''),
-			COALESCE(to_char(e.joined_on, `+dateSQL+`), ''), COALESCE(to_char(e.left_on, `+dateSQL+`), ''), e.active, e.owner, e.version, (SELECT id FROM candidates WHERE employee_id = e.id),
+			COALESCE(to_char(e.joined_on, `+dateSQL+`), ''), COALESCE(to_char(e.left_on, `+dateSQL+`), ''), e.active, e.owner, e.super, e.version, (SELECT id FROM candidates WHERE employee_id = e.id),
 			COALESCE(e.address, ''), COALESCE(e.emergency_name, ''), COALESCE(e.emergency_phone, ''),
 			COALESCE(to_char(e.contract_from, `+dateSQL+`), ''), COALESCE(to_char(e.contract_until, `+dateSQL+`), ''), COALESCE(to_char(e.probation_until, `+dateSQL+`), ''),
 			e.photo_id, e.pay IS NOT NULL, e.account_number IS NOT NULL,
 			EXISTS (SELECT 1 FROM employee_documents WHERE employee_id = e.id AND kind = 'ktp'), EXISTS (SELECT 1 FROM employee_documents WHERE employee_id = e.id AND kind = 'contract')
 		FROM employees e LEFT JOIN positions p ON p.id = e.position_id WHERE e.id > $1 ORDER BY e.active DESC, lower(e.name), e.id`, 0, func(rows *sql.Rows) error {
 		e := Employee{Assignments: []Assignment{}}
-		err := rows.Scan(&e.ID, &e.Name, &e.Phone, &e.Email, &e.Username, &e.PositionID, &e.Position, &e.Status, &e.JoinedOn, &e.LeftOn, &e.Active, &e.Owner, &e.Version, &e.CandidateID,
+		err := rows.Scan(&e.ID, &e.Name, &e.Phone, &e.Email, &e.Username, &e.PositionID, &e.Position, &e.Status, &e.JoinedOn, &e.LeftOn, &e.Active, &e.Owner, &e.Super, &e.Version, &e.CandidateID,
 			&e.Address, &e.EmergencyName, &e.EmergencyPhone, &e.ContractFrom, &e.ContractUntil, &e.ProbationUntil, &e.Photo, &e.HasPay, &e.HasAccount, &e.HasKTP, &e.HasContract)
 		index[e.ID] = len(list)
 		list = append(list, e)
@@ -229,8 +230,15 @@ func (v *Villas) SaveEmployee(ctx context.Context, user User, e Employee) error 
 				return fieldErrors{"positionId": "Posisi ini sudah dihapus. Pilih yang lain."}
 			}
 		}
-		personID, err := linkPerson(ctx, tx, e.ID, e.Name)
-		if err != nil {
+		var super bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM employees WHERE id = $1 AND super)`, e.ID).Scan(&super); err != nil {
+			return err
+		}
+		var personID *int64
+		var err error
+		if super { // tidak masuk daftar orang, karena daftar itu terlihat oleh akun lain
+			e.Owner, e.Active, e.LeftOn = false, true, ""
+		} else if personID, err = linkPerson(ctx, tx, e.ID, e.Name); err != nil {
 			return err
 		}
 		if e.ID == 0 {
@@ -260,7 +268,7 @@ func linkPerson(ctx context.Context, tx *sql.Tx, id int64, name string) (*int64,
 	var old string
 	var linked, found *int64
 	var twin bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM employees WHERE lower(name) = lower($2) AND id <> $1),
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM employees WHERE lower(name) = lower($2) AND id <> $1 AND NOT super),
 			COALESCE((SELECT name FROM employees WHERE id = $1), ''), (SELECT person_id FROM employees WHERE id = $1), (SELECT id FROM people WHERE lower(name) = lower($2))`,
 		id, name).Scan(&twin, &old, &linked, &found); err != nil {
 		return nil, err
@@ -317,7 +325,7 @@ func (v *Villas) SaveTeam(ctx context.Context, user User, unitID int64, team []T
 		// Karyawan nonaktif tidak bisa ditambahkan, tapi yang sudah ada di tim boleh tetap tersimpan sampai diganti.
 		for n, m := range team {
 			var ok bool
-			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM employees e WHERE e.id = $1 AND
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM employees e WHERE e.id = $1 AND NOT e.super AND
 				(e.active OR EXISTS (SELECT 1 FROM unit_team WHERE unit_id = $2 AND employee_id = e.id)))`, m.EmployeeID, unitID).Scan(&ok); err != nil {
 				return err
 			}

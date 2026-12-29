@@ -4,23 +4,28 @@
   import './config.css';
   import EmployeeDocuments from './EmployeeDocuments.svelte';
   import EmployeeForm from './EmployeeForm.svelte';
+  import EmployeeHistory from './EmployeeHistory.svelte';
   import EmployeePay from './EmployeePay.svelte';
   import { edits, sees } from './access.svelte.js';
   import { shrink } from './photo.js';
-  import { api, day, explain, problem } from './shared.js';
+  import { api, day, employeeGaps, explain, problem } from './shared.js';
 
   let { employee: e, positions, tab, flash, open, onSaved, onReload } = $props();
 
   // staff: hanya untuk karyawan, bukan Owner Mesvara. area: hak akses yang dibutuhkan (access.go).
-  // Di HP semuanya jadi bar bawah. Kalau tabnya bertambah lagi, sisanya pindah ke lembar "Lainnya" seperti di PropertyConfig.svelte.
+  // Di HP tabnya jadi bar bawah: paling banyak lima, sisanya di lembar "Lainnya" seperti di PropertyConfig.svelte.
   const ALL = [
     { label: 'Ringkasan', path: '', area: 'karyawan', icon: 'M4 4h7v9H4ZM13 4h7v5h-7ZM13 11h7v9h-7ZM4 15h7v5H4Z' },
     { label: 'Profile', path: 'profile', area: 'karyawan', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4.5 20.5a7.5 7.5 0 0 1 15 0' },
     { label: 'Penugasan', path: 'penugasan', area: 'karyawan', icon: 'M3 11.5 12 5l9 6.5M5.5 10v10h13V10M10 20v-5h4v5' },
     { label: 'Dokumen', path: 'dokumen', area: 'dokumen', staff: true, icon: 'M14 3H6v18h12V7ZM14 3v4h4M9 12h6M9 16h4' },
     { label: 'Gaji', path: 'gaji', area: 'gaji', staff: true, icon: 'M3 6.5h18v11H3ZM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5M6.5 12h.01M17.5 12h.01' },
+    { label: 'Histori', path: 'histori', area: 'rekrutmen', staff: true, icon: 'M4 12a8 8 0 1 0 2.5-5.8L4 8.5M4 4v4.5h4.5M12 7.5V12l3 2' },
   ];
   let TABS = $derived(ALL.filter((t) => sees(t.area) && !(t.staff && e.owner)));
+  let DOCK = $derived(TABS.length > 5 ? TABS.slice(0, 4) : TABS);
+  let REST = $derived(TABS.slice(DOCK.length));
+  let sheet = $state();
   let known = $derived(TABS.some((t) => t.path === tab));
   let home = $derived(`/karyawan/${e.id}`);
   const link = (path) => (path ? `${home}/${path}` : home);
@@ -32,6 +37,8 @@
   let now = $derived(e.assignments.filter((a) => !a.endedOn));
   let past = $derived(e.assignments.filter((a) => a.endedOn));
   let held = $derived(new Set(now.map((a) => a.property)).size);
+  // Nama di tim pengelola terlihat oleh akun lain, jadi Super Admin tidak bisa ditugaskan.
+  let NOWORK = $derived(e.super ? 'Super Admin tidak ditugaskan ke property, karena nama tim terlihat oleh akun lain.' : 'Belum memegang property. Penugasan diatur di tab Tim Pengelola tiap property.');
   let initials = $derived(e.name.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join(''));
 
   $effect(() => {
@@ -39,15 +46,10 @@
     mode = '';
     failure = '';
     history = false;
+    sheet?.close();
   });
 
-  // Yang belum diisi, dengan tab tempat mengisinya.
-  let missing = $derived([
-    ['Foto profil', e.photo, ''], ['Nomor HP', e.phone, 'profile'], ['Alamat', e.address, 'profile'], ['Kontak darurat', e.emergencyPhone, 'profile'],
-    ...(e.owner ? [] : [['Posisi', e.position, 'profile'], ['Status kerja', e.status, 'profile'], ['Tanggal masuk', e.joinedOn, 'profile'],
-      ...(e.status === 'Kontrak' ? [['Tanggal berakhir kontrak', e.contractUntil, 'profile']] : []),
-      ['KTP', e.hasKtp, 'dokumen'], ['Kontrak bertanda tangan', e.hasContract, 'dokumen'], ['Gaji atau tarif', e.hasPay, 'gaji'], ['Rekening gaji', e.hasAccount, 'gaji']]),
-  ].filter(([, filled, to]) => !filled && TABS.some((t) => t.path === to)));
+  let missing = $derived(employeeGaps(e, sees));
 
   function done(data, message) {
     mode = '';
@@ -87,6 +89,8 @@
   }
 </script>
 
+<svelte:window onresize={() => { if (innerWidth > 900) sheet?.close(); }} />
+
 {#snippet icon(d)}<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path {d} /></svg>{/snippet}
 {#snippet line(label, value)}<p class="line"><span class="soft">{label}</span><b class={!value && 'none'}>{value || 'Belum diisi'}</b></p>{/snippet}
 {#snippet place(a)}{#if a.slug}<a class="from" href="/management-property/{a.slug}/tim" onclick={(event) => open(event, `/management-property/${a.slug}/tim`)}>{a.property}</a>{:else}<b>{a.property}</b>{/if}{/snippet}
@@ -97,16 +101,16 @@
   <img class="banner" src={latar} alt="" />
   <div class="fade"></div>
   <div class="words">
-    <a class="back" href="/karyawan" onclick={(event) => open(event, '/karyawan')}><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M14 8H2M7 3 2 8l5 5" /></svg>Kembali ke daftar</a>
+    <a class="back" href="/karyawan/data" onclick={(event) => open(event, '/karyawan/data')}><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M14 8H2M7 3 2 8l5 5" /></svg>Kembali ke daftar</a>
     <div class="foot">
       <div class="face">{#if e.photo}<img src="/api/karyawan/{e.id}/foto?v={e.photo}" alt="Foto {e.name}" />{:else}<span aria-hidden="true">{initials}</span>{/if}</div>
       <div class="name">
         <div class="title">
           <h1 class={e.name.length > 26 && 'long'}>{e.name}</h1>
-          {#if e.owner || e.status}<span class="kind">{e.owner ? 'Owner Mesvara' : e.status}</span>{/if}
+          {#if e.super || e.owner || e.status}<span class="kind">{e.super ? 'Super Admin' : e.owner ? 'Owner Mesvara' : e.status}</span>{/if}
         </div>
         <p class="meta">{#if !e.owner}<span>{e.position || 'Posisi belum diisi'}</span>{/if}<span>{e.phone || 'Nomor HP belum diisi'}</span></p>
-        <p class="meta"><span>{held ? `${held} property` : 'Belum memegang property'}</span>{#if !e.active}<span>{e.leftOn ? `Keluar ${day(e.leftOn)}` : 'Sudah keluar'}</span>{:else if e.joinedOn}<span>Bekerja sejak {day(e.joinedOn)}</span>{/if}</p>
+        <p class="meta"><span>{e.super ? 'Hanya terlihat oleh r00t' : held ? `${held} property` : 'Belum memegang property'}</span>{#if !e.active}<span>{e.leftOn ? `Keluar ${day(e.leftOn)}` : 'Sudah keluar'}</span>{:else if e.joinedOn}<span>Bekerja sejak {day(e.joinedOn)}</span>{/if}</p>
       </div>
       {#if edits('karyawan')}<div class="change">
         <label class={['edge', uploading && 'busy']}><input type="file" accept="image/*" disabled={uploading} onchange={upload} /><span role="status">{uploading ? 'Mengunggah…' : e.photo ? 'Ganti foto' : 'Tambah foto'}</span></label>
@@ -130,11 +134,11 @@
     <div class="cols">
       <section>
         <h3>Property yang dipegang</h3>
-        {#each now as a (a)}<p class="line">{@render place(a)}<span class="soft">{a.role}</span></p>{:else}<p class="soft gap">Belum memegang property. Penugasan diatur di tab Tim Pengelola tiap property.</p>{/each}
+        {#each now as a (a)}<p class="line">{@render place(a)}<span class="soft">{a.role}</span></p>{:else}<p class="soft gap">{NOWORK}</p>{/each}
       </section>
       <section>
         <h3>Perlu dilengkapi</h3>
-        {#each missing as [name, , to] (name)}
+        {#each missing as [name, to] (name)}
           <p class="line"><span class="soft">{name}</span>{#if to && to !== tab}<a class="from" href={link(to)} onclick={(event) => open(event, link(to))}>Belum diisi</a>{:else}<span class="warn">Belum ada</span>{/if}</p>
         {:else}<p class="good gap">Semua data sudah lengkap.</p>{/each}
       </section>
@@ -142,9 +146,9 @@
   {:else if tab === 'profile'}
     {#if mode}{#key mode}<EmployeeForm employee={e} {positions} leaving={mode === 'nonaktif'} onSaved={done} onReload={reload} onCancel={() => (mode = '')} />{/key}
     {:else}
-      <div class="top"><h2>Data Karyawan</h2>
+      <div class="top"><h2>Profile</h2>
         {#if edits('karyawan')}<div class="buttons"><button type="button" class="edge" onclick={() => (mode = 'ubah')}>Ubah data</button>
-          <button type="button" class="edge" disabled={busy} onclick={() => (e.active ? (mode = 'nonaktif') : activate())}>{e.active ? 'Nonaktifkan' : 'Aktifkan lagi'}</button></div>{/if}
+          {#if !e.super}<button type="button" class="edge" disabled={busy} onclick={() => (e.active ? (mode = 'nonaktif') : activate())}>{e.active ? 'Nonaktifkan' : 'Aktifkan lagi'}</button>{/if}</div>{/if}
       </div>
       {#if failure}<p class="warn fail" role="alert">{failure} <button type="button" onclick={reload}>Muat data terbaru</button></p>{/if}
       <div class="cols">
@@ -167,7 +171,6 @@
           {/if}
           {#if !e.active}{@render line('Tanggal keluar', e.leftOn && day(e.leftOn))}{/if}
           <p class="line"><span class="soft">Akun login</span><b class={!e.username && 'none'}>{e.username || 'Belum punya'}</b></p>
-          {#if e.candidateId && sees('rekrutmen')}<p class="line"><span class="soft">Rekrutmen</span><a class="from" href="/karyawan/rekrutmen/{e.candidateId}" onclick={(event) => open(event, `/karyawan/rekrutmen/${e.candidateId}`)}>Lihat prosesnya</a></p>{/if}
         </section>
         <section>
           <h3>Kontak Darurat</h3>
@@ -187,17 +190,28 @@
         <div class="what">{@render place(a)}<p class="role">{a.role}</p></div>
         <p class="soft">{a.startedOn ? day(a.startedOn) : 'Tanggal mulai belum diisi'}{a.endedOn ? ` sampai ${day(a.endedOn)}` : a.startedOn ? ' sampai sekarang' : ''}</p>
       </div>
-    {:else}<p class="notice">{history ? 'Belum ada penugasan yang selesai.' : 'Belum memegang property. Penugasan diatur di tab Tim Pengelola tiap property.'}</p>{/each}
+    {:else}<p class="notice">{history ? 'Belum ada penugasan yang selesai.' : NOWORK}</p>{/each}
   {:else if tab === 'dokumen'}
     <EmployeeDocuments employee={e} onSaved={done} />
-  {:else}
+  {:else if tab === 'gaji'}
     <EmployeePay employee={e} onSaved={done} />
+  {:else}
+    <EmployeeHistory employee={e} {open} />
   {/if}
 </div>
 
-<nav class="dock" aria-label="Bagian karyawan" style:grid-template-columns="repeat({TABS.length}, minmax(0, 1fr))">
-  {#each TABS as t (t.path)}<a href={link(t.path)} aria-current={t.path === tab ? 'page' : undefined} onclick={(event) => open(event, link(t.path))}>{@render icon(t.icon)}{t.label}</a>{/each}
+<nav class="dock" aria-label="Bagian karyawan" style:grid-template-columns="repeat({DOCK.length + (REST.length ? 1 : 0)}, minmax(0, 1fr))">
+  {#each DOCK as t (t.path)}<a href={link(t.path)} aria-current={t.path === tab ? 'page' : undefined} onclick={(event) => open(event, link(t.path))}>{@render icon(t.icon)}{t.label}</a>{/each}
+  {#if REST.length}<button type="button" class={[REST.some((t) => t.path === tab) && 'now']} aria-haspopup="dialog" onclick={() => sheet.showModal()}>{@render icon('M5 12h.01M12 12h.01M19 12h.01')}Lainnya</button>{/if}
 </nav>
+<!-- Klik di area gelap mengenai dialog-nya sendiri, bukan isinya. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<dialog bind:this={sheet} aria-label="Bagian lainnya" onclick={(event) => { if (event.target === sheet) sheet.close(); }}>
+  <div class="sheet">
+    <p><b>{e.name}</b><button type="button" class="edge" onclick={() => sheet.close()}>Tutup</button></p>
+    {#each REST as t (t.path)}<a href={link(t.path)} aria-current={t.path === tab ? 'page' : undefined} onclick={(event) => { if (t.path === tab) sheet.close(); open(event, link(t.path)); }}>{t.label}</a>{/each}
+  </div>
+</dialog>
 </div>
 
 <style>
@@ -230,7 +244,7 @@
   .change input::file-selector-button { cursor: inherit; }
 
   .content { padding: 0 28px 8px; }
-  .dock { display: none; }
+  .dock, dialog { display: none; }
   .tabs { display: flex; position: sticky; top: 0; z-index: 5; margin-bottom: 22px; background: #0b1011; border-bottom: 1px solid #3b4240; }
   .tabs a { display: grid; align-content: center; min-height: 44px; padding: 0 clamp(8px, 1.6vw - 11px, 18px); font-size: 14px; line-height: 1.3; white-space: nowrap; color: #c5c0b4; border-bottom: 2px solid transparent; }
   .tabs a:first-child { padding-left: 0; }
@@ -279,10 +293,21 @@
     .slim h1.long { font-size: 19px; }
 
     .dock { position: fixed; right: 0; bottom: 0; left: 0; z-index: 6; display: grid; padding: 0 4px env(safe-area-inset-bottom); background: #0f1413; border-top: 1px solid #3f3922; }
-    .dock a { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 60px; font-size: 12px; font-weight: 500; color: #c5c0b4; border-top: 2px solid transparent; }
-    .dock a[aria-current] { font-weight: 600; color: #ebcd88; border-color: #ebcd88; }
-    .dock a:focus-visible { outline-offset: -3px; }
+    .dock :is(a, button) { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 60px; padding: 0; font: inherit; font-size: 12px; font-weight: 500; color: #c5c0b4; background: none; border: 0; border-top: 2px solid transparent; border-radius: 0; cursor: pointer; }
+    .dock button :global(svg) { stroke-width: 3; }
+    .dock :is([aria-current], .now) { font-weight: 600; color: #ebcd88; border-color: #ebcd88; }
+    .dock :is(a, button):focus-visible { outline-offset: -3px; }
     /* Bar disembunyikan selama mengisi form, sama dengan di PropertyConfig.svelte. */
     .cfg:has(.content :global(:is(form:focus-within, :is(textarea, input:not([type='checkbox'], [type='radio'], [type='file'])):focus))) .dock { display: none; }
+
+    dialog[open] { display: block; }
+    dialog { width: 100%; max-width: none; max-height: 85dvh; margin: auto 0 0; padding: 0; color: #f6f0e5; background: #0f1413; border: 0; border-top: 1px solid #6b5a2b; border-radius: 16px 16px 0 0; animation: naik 0.18s ease-out; }
+    dialog::backdrop { background: rgb(0 0 0 / 0.62); }
+    .sheet { display: grid; gap: 4px; padding: 14px 16px calc(20px + env(safe-area-inset-bottom)); }
+    .sheet p { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 8px; padding-left: 12px; font-size: 14px; color: #b5b0a4; }
+    .sheet a { display: flex; align-items: center; min-height: 48px; padding: 0 12px; font-size: 15px; font-weight: 500; color: #d4cfc3; border-radius: 8px; }
+    .sheet a[aria-current] { font-weight: 600; color: #211a0b; background: #cfa953; }
   }
+  @keyframes naik { from { transform: translateY(100%); } }
+  @media (prefers-reduced-motion: reduce) { dialog { animation: none; } }
 </style>

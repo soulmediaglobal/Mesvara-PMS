@@ -193,7 +193,7 @@
       {:else if selected === 2}
         {@render field('interviewOn', 'Tanggal interview', 'date', false)}
         {@render field('interviewTime', 'Jam', 'time')}
-        {@render pick('interviewer', 'Pewawancara', employees.filter((e) => e.active).map((e) => e.name), 'Pilih pewawancara', 'Nama pewawancara', ownerNotes(employees.filter((e) => e.owner).map((e) => e.name)))}
+        {@render pick('interviewer', 'Pewawancara', employees.filter((e) => e.active && !e.super).map((e) => e.name), 'Pilih pewawancara', 'Nama pewawancara', ownerNotes(employees.filter((e) => e.owner).map((e) => e.name)))}
         {@render select('interviewResult', 'Hasil', [['Lolos', 'Lolos'], ['Tidak lolos', 'Tidak lolos']], 'Belum ada hasil')}
         {@render area('interviewNotes', 'Catatan interview', 'Misalnya pengalaman, sikap, dan kapan bisa mulai')}
         {#if form.interviewResult === 'Tidak lolos' && !locked}<p class="hint wide">Kalau tidak dilanjutkan, tekan "Hentikan proses" di atas.</p>{/if}

@@ -33,6 +33,9 @@ func (e lockedError) Error() string { return "akun terkunci sementara" }
 type User struct {
 	ID         int64             `json:"id"`
 	Username   string            `json:"username"`
+	Name       string            `json:"name"`       // nama pegawainya, atau nama di akunnya. Hanya untuk tampilan
+	EmployeeID *int64            `json:"employeeId"` // data pegawainya sendiri, kosong kalau belum tersambung
+	Photo      *int64            `json:"photo"`      // foto profilnya, dibuka lewat /api/me/foto
 	Role       string            `json:"role"`
 	MustChange bool              `json:"mustChange"`       // password awal, wajib diganti dulu
 	Access     map[string]string `json:"access,omitempty"` // hak aksesnya, hanya untuk tampilan. Yang menjaga tetap access.go

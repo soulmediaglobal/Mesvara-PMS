@@ -202,3 +202,11 @@ export function addMonths(date, months) {
 
 /** Pilihan dari Konfigurasi (jenis property, provider internet): yang aktif, dan yang sudah tersimpan di property itu walau sudah dinonaktifkan di Konfigurasi. */
 export const activeChoices = (list, saved) => list.filter((k) => k.active || k.id === saved).map((k) => ({ id: k.id, label: k.active ? k.name : `${k.name} (Nonaktif)` }));
+
+/** Data karyawan yang belum diisi, dengan tab tempat mengisinya. Bagian yang tidak boleh dibuka akun ini tidak ikut. */
+export const employeeGaps = (e, sees) => [
+  ['Foto profil', '', e.photo], ['Nomor HP', 'profile', e.phone], ['Alamat', 'profile', e.address], ['Kontak darurat', 'profile', e.emergencyPhone],
+  ...(e.owner ? [] : [['Posisi', 'profile', e.position], ['Status kerja', 'profile', e.status], ['Tanggal masuk', 'profile', e.joinedOn],
+    ...(e.status === 'Kontrak' ? [['Tanggal berakhir kontrak', 'profile', e.contractUntil]] : []),
+    ['KTP', 'dokumen', e.hasKtp], ['Kontrak bertanda tangan', 'dokumen', e.hasContract], ['Gaji atau tarif', 'gaji', e.hasPay], ['Rekening gaji', 'gaji', e.hasAccount]]),
+].filter(([, to, filled]) => !filled && (!['dokumen', 'gaji'].includes(to) || sees(to)));

@@ -3,6 +3,9 @@ package main
 import (
 	"context"
 	"net/http"
+	"slices"
+	"strconv"
+	"strings"
 )
 
 // Hak akses per jenis akun (Manajemen Pengguna, Hak Akses). Semuanya dijaga di sini, tampilan hanya mengikutinya.
@@ -93,10 +96,20 @@ func accessOf(role string) map[string]string {
 	return out
 }
 
-// withAccess melengkapi akun yang dikirim ke browser.
-func (u User) withAccess() User {
+// self melengkapi akun yang dikirim ke browser: nama, foto, dan hak aksesnya.
+func (s *server) self(ctx context.Context, u User) (User, error) {
 	u.Access = accessOf(u.Role)
-	return u
+	err := s.auth.db.QueryRowContext(ctx, `SELECT COALESCE(e.name, u.name, ''), e.id, e.photo_id FROM users u LEFT JOIN employees e ON e.user_id = u.id WHERE u.id = $1`, u.ID).Scan(&u.Name, &u.EmployeeID, &u.Photo)
+	return u, err
+}
+
+func (s *server) writeSelf(w http.ResponseWriter, r *http.Request, u User) {
+	u, err := s.self(r.Context(), u)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]User{"user": u})
 }
 
 type need struct {
@@ -219,6 +232,25 @@ var routeNeeds = map[string][]need{
 	"GET /api/berkas/{id}":                         {{areaRecruit, view}, {areaDocument, view}}, // CV, KTP, dan kontrak
 }
 
+// hidden berarti alamatnya menuju profil Super Admin atau file miliknya, dan yang meminta bukan r00t.
+func (s *server) hidden(r *http.Request, u User) (hidden bool, err error) {
+	if u.Role == superAdminRole {
+		return false, nil
+	}
+	query := ""
+	switch {
+	case strings.Contains(r.Pattern, " /api/karyawan/{id}"):
+		query = `SELECT EXISTS (SELECT 1 FROM employees WHERE super AND id = $1)`
+	case strings.Contains(r.Pattern, " /api/berkas/{id}"):
+		query = `SELECT EXISTS (SELECT 1 FROM employees e WHERE super AND (e.photo_id = $1 OR EXISTS (SELECT 1 FROM employee_documents WHERE employee_id = e.id AND file_id = $1)))`
+	default:
+		return false, nil
+	}
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64) // "+7" dan "007" dibaca sama dengan 7 oleh pathID
+	err = s.auth.db.QueryRowContext(r.Context(), query, id).Scan(&hidden)
+	return hidden, err
+}
+
 func (u User) allowed(route string) bool {
 	for _, n := range routeNeeds[route] {
 		if u.can(n.area, n.level) {
@@ -303,6 +335,9 @@ func trimActivities(u User, list []Activity) []Activity {
 }
 
 func trimEmployees(u User, list []Employee) []Employee {
+	if u.Role != superAdminRole {
+		list = slices.DeleteFunc(list, func(e Employee) bool { return e.Super })
+	}
 	if u.can(areaEmployee, view) {
 		return list
 	}

@@ -97,7 +97,7 @@ func (v *Villas) UserAccounts(ctx context.Context) ([]UserAccount, []StaffOption
 		return nil, nil, err
 	}
 	err = v.each(ctx, `SELECT e.id, e.name, COALESCE(e.phone, ''), COALESCE(e.email, ''), CASE WHEN e.owner THEN 'Owner Mesvara' ELSE COALESCE(p.name, '') END
-		FROM employees e LEFT JOIN positions p ON p.id = e.position_id WHERE e.active AND e.user_id IS NULL AND e.id > $1 ORDER BY lower(e.name), e.id`, 0, func(rows *sql.Rows) error {
+		FROM employees e LEFT JOIN positions p ON p.id = e.position_id WHERE e.active AND NOT e.super AND e.user_id IS NULL AND e.id > $1 ORDER BY lower(e.name), e.id`, 0, func(rows *sql.Rows) error {
 		var o StaffOption
 		err := rows.Scan(&o.ID, &o.Name, &o.Phone, &o.Email, &o.About)
 		staff = append(staff, o)
@@ -352,6 +352,13 @@ func (s *server) writeAccounts(w http.ResponseWriter, r *http.Request, err error
 		writeFailure(w, err)
 		return
 	}
+	if viewer(r).Role != superAdminRole { // data diri r00t hanya untuk r00t
+		for n := range list {
+			if list[n].Role == superAdminRole {
+				list[n].EmployeeID, list[n].Name, list[n].Phone, list[n].Email = nil, "", "", ""
+			}
+		}
+	}
 	access := map[string]map[string]string{}
 	for _, role := range accessTypes {
 		access[role] = accessOf(role)
@@ -433,5 +440,5 @@ func (s *server) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user.MustChange = false
-	writeJSON(w, http.StatusOK, map[string]User{"user": user.withAccess()})
+	s.writeSelf(w, r, user)
 }

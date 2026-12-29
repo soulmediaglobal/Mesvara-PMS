@@ -1,7 +1,7 @@
 // Hitungan Dashboard: gabungan semua villa. Uangnya memakai hitungan yang sama dengan Intisari dan Pencatatan Arus Kas.
 import { addMonths, between, monthOf, nightOf, shift, slotsOf, summarize } from './bookingStats.js';
 import { deltaOf, dueOf, flowOf, held, main, returnOf } from './cashStats.js';
-import { agreementNotice, day, rupiah } from './shared.js';
+import { agreementNotice, api, day, rupiah } from './shared.js';
 
 const FLOW = ['gross', 'ota', 'opex', 'result', 'owner', 'management', 'unshared'];
 const sum = (list, pick) => list.reduce((n, x) => n + pick(x), 0);
@@ -137,3 +137,26 @@ export function monthsOf(from, to) {
   return out;
 }
 export const firstMonth = (villas, now) => monthOf([now, ...villas.flatMap((v) => [...v.cash.rows.map((r) => r.doneOn), ...v.bookings.map((b) => b.startOn)])].sort()[0]);
+
+/** Semua villa yang sudah beroperasi, lengkap dengan uang dan bookingnya. Dipakai Dashboard dan Beranda. */
+export async function loadVillas(date) {
+  const list = await api('GET', '/api/property');
+  if (list.status !== 200) return { bad: list.status };
+  const running = list.data.properties.filter((u) => u.operationalOn <= date);
+  const parts = await Promise.all(running.map(async (u) => {
+    const base = `/api/property/${u.id}`;
+    const [detail, money] = await Promise.all([api('GET', base), api('GET', `${base}/arus-kas`)]);
+    const bad = [detail, money].find((p) => p.status !== 200);
+    if (bad) return { bad };
+    // Server membatasi 1200 hari sekali ambil, jadi rentang yang panjang dibagi.
+    const spans = [];
+    for (let from = [u.operationalOn, money.data.cash.startedOn || u.operationalOn].sort()[0]; from <= shift(date, 31); from = shift(from, 1100)) spans.push([from, [shift(from, 1100), shift(date, 32)].sort()[0]]);
+    const stays = await Promise.all(spans.map(([from, to]) => api('GET', `${base}/booking?dari=${from}&sampai=${to}`)));
+    const failed = stays.find((p) => p.status !== 200);
+    if (failed) return { bad: failed };
+    return { ...u, property: detail.data.property, cash: money.data.cash, bookings: [...new Map(stays.flatMap((p) => p.data.bookings).map((b) => [b.id, b])).values()] };
+  }));
+  const bad = parts.find((p) => p.bad);
+  if (bad) return { bad: bad.bad.status };
+  return { units: list.data.properties, villas: parts };
+}

@@ -30,6 +30,13 @@ func (s *server) staff(next func(http.ResponseWriter, *http.Request, User)) http
 		case !user.allowed(r.Pattern):
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "tidak punya akses"})
 		default:
+			if hidden, err := s.hidden(r, user); err != nil {
+				serverError(w, err)
+				return
+			} else if hidden {
+				writeJSON(w, http.StatusNotFound, map[string]string{"error": "tidak ditemukan"})
+				return
+			}
 			next(w, s.audited(withViewer(r, user), user), user)
 		}
 	}

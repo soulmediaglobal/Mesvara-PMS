@@ -1,7 +1,7 @@
 <!-- Dashboard semua villa. Makin ke atas makin global, makin ke bawah makin rinci, dan kata-kata paling bawah. Hanya dibaca. -->
 <script>
   import { addMonths, shift } from './bookingStats.js';
-  import { actionsOf, ahead, firstMonth, flowAll, flowIn, hasData, isWeekend, moneyOf, monthsOf, nightsAll, ranking, todayOf } from './overviewStats.js';
+  import { actionsOf, ahead, firstMonth, flowAll, flowIn, hasData, isWeekend, loadVillas, moneyOf, monthsOf, nightsAll, ranking, todayOf } from './overviewStats.js';
   import OpexFlow from './OpexFlow.svelte';
   import VillaMap from './VillaMap.svelte';
   import { api, day, problem, rupiah, today } from './shared.js';
@@ -39,26 +39,10 @@
 
   async function load() {
     error = '';
-    const list = await api('GET', '/api/property');
-    if (list.status !== 200) return (error = problem(list.status));
-    const running = list.data.properties.filter((u) => u.operationalOn <= date);
-    const parts = await Promise.all(running.map(async (u) => {
-      const base = `/api/property/${u.id}`;
-      const [detail, money] = await Promise.all([api('GET', base), api('GET', `${base}/arus-kas`)]);
-      const bad = [detail, money].find((p) => p.status !== 200);
-      if (bad) return { bad };
-      // Server membatasi 1200 hari sekali ambil, jadi rentang yang panjang dibagi.
-      const spans = [];
-      for (let from = [u.operationalOn, money.data.cash.startedOn || u.operationalOn].sort()[0]; from <= shift(date, 31); from = shift(from, 1100)) spans.push([from, [shift(from, 1100), shift(date, 32)].sort()[0]]);
-      const stays = await Promise.all(spans.map(([from, to]) => api('GET', `${base}/booking?dari=${from}&sampai=${to}`)));
-      const failed = stays.find((p) => p.status !== 200);
-      if (failed) return { bad: failed };
-      return { ...u, property: detail.data.property, cash: money.data.cash, bookings: [...new Map(stays.flatMap((p) => p.data.bookings).map((b) => [b.id, b])).values()] };
-    }));
-    const bad = parts.find((p) => p.bad);
-    if (bad) return (error = problem(bad.bad.status));
-    units = list.data.properties;
-    all = parts;
+    const got = await loadVillas(date);
+    if (got.bad) return (error = problem(got.bad));
+    units = got.units;
+    all = got.villas;
     ready = true;
     // Terpisah, karena link Maps yang pendek perlu dibuka dulu oleh server.
     const map = await api('GET', '/api/peta');

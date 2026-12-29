@@ -32,6 +32,7 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("POST /api/login", s.login)
 	mux.HandleFunc("POST /api/logout", s.logout)
 	mux.HandleFunc("GET /api/me", s.me)
+	mux.HandleFunc("GET /api/me/foto", s.myPhoto)
 	mux.HandleFunc("PUT /api/password", s.changePassword)
 	mux.HandleFunc("GET /api/pengguna", s.managers(s.listAccounts))
 	mux.HandleFunc("POST /api/pengguna", s.managers(s.saveUserAccount))
@@ -143,6 +144,10 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("POST /api/villa/{id}/pdf", s.staff(s.uploadPDF))
 	mux.HandleFunc("GET /api/foto/{id}", s.staff(s.getPhoto))
 	mux.HandleFunc("POST /api/pemilik/cari", s.staff(s.findOwners))
+	if !s.behindProxy { // hanya di Mac
+		mux.HandleFunc("GET /app-monitoring", s.monitoring)
+		mux.HandleFunc("GET /app-monitoring/data", s.monitoringData)
+	}
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "tidak ditemukan"})
 	})
@@ -185,7 +190,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		cookie.MaxAge = int(sessionRemember.Seconds())
 	}
 	http.SetCookie(w, cookie)
-	writeJSON(w, http.StatusOK, map[string]User{"user": user.withAccess()})
+	s.writeSelf(w, r, user)
 }
 
 // logout hanya mengakhiri sesi di perangkat ini. Sesi yang sudah habis tetap dijawab berhasil.
@@ -220,7 +225,33 @@ func (s *server) me(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]User{"user": user.withAccess()})
+	s.writeSelf(w, r, user)
+}
+
+// myPhoto hanya mengirim foto profil akun yang sedang masuk, jadi tidak butuh hak akses ke menu Karyawan.
+func (s *server) myPhoto(w http.ResponseWriter, r *http.Request) {
+	cookie, err := r.Cookie(cookieName)
+	if err != nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "belum masuk"})
+		return
+	}
+	user, err := s.auth.UserByToken(r.Context(), cookie.Value)
+	if errors.Is(err, errNoSession) {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "sesi berakhir"})
+		return
+	}
+	if err == nil {
+		user, err = s.self(r.Context(), user)
+	}
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if user.Photo == nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": errNotFound.Error()})
+		return
+	}
+	s.sendFileID(w, r, "candidate_files", *user.Photo)
 }
 
 // staticFiles menyajikan tampilan. Alamat selain file diarahkan ke index.html.

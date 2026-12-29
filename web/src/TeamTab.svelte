@@ -23,7 +23,7 @@
   async function load() {
     error = '';
     const { status, data } = await api('GET', '/api/karyawan');
-    if (status === 200) employees = data.employees;
+    if (status === 200) employees = data.employees.filter((e) => !e.super);
     else error = problem(status);
   }
   load();
@@ -127,7 +127,7 @@
     {#if employees?.length}<button type="button" class="edge" onclick={() => edit(null, 'baru')}>Tambah anggota</button>{/if}
   </div>
   {#if error}<p class="notice" role="alert">{error} <button type="button" onclick={load}>Coba lagi</button></p>
-  {:else if employees && !employees.some((e) => e.active)}<p class="notice gap">Belum ada karyawan aktif. <a href="/karyawan" onclick={(e) => open(e, '/karyawan')}>Tambahkan di menu Karyawan</a></p>{/if}
+  {:else if employees && !employees.some((e) => e.active)}<p class="notice gap">Belum ada karyawan aktif. <a href="/karyawan/data" onclick={(e) => open(e, '/karyawan/data')}>Tambahkan di menu Karyawan</a></p>{/if}
   {#if failure && !form}<p class="warn gap" role="alert">{failure} {#if stale}<button type="button" class="reload" onclick={() => { failure = ''; onReload(); }}>Muat data terbaru</button>{/if}</p>{/if}
   {#if form?.card}{@render releaser()}{:else if form}{@render editor(form.key !== 'baru' && fixed(form.role))}{/if}
   <div class="cards">
