@@ -1,4 +1,5 @@
 <script>
+  import AbsenDulu from './AbsenDulu.svelte';
   import Beranda from './Beranda.svelte';
   import GantiLatar from './GantiLatar.svelte';
   import Jam from './Jam.svelte';
@@ -11,6 +12,7 @@
   import ManagementProperty from './ManagementProperty.svelte';
   import Overview from './Overview.svelte';
   import Pengguna from './Pengguna.svelte';
+  import { absen, checkPermits, loadAbsen } from './absen.svelte.js';
   import { edits, reads, sees } from './access.svelte.js';
   import { page, canLeave } from './shared.js';
 
@@ -24,12 +26,12 @@
     { path: '/dashboard', label: 'Dashboard', area: 'dashboard', icon: 'M4 4h7v9H4ZM13 4h7v5h-7ZM13 11h7v9h-7ZM4 15h7v5H4Z' },
     { path: '/pendaftaran-property', label: 'Pendaftaran Property', area: 'pendaftaran', icon: 'M3 10.5 12 4l9 6.5M5.5 9v11h13V9M12 11.5v5M9.5 14h5' },
     { path: '/management-property', label: 'Management Property', area: 'ruangan', icon: 'M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M7 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0' },
-    { path: '/karyawan', label: 'Karyawan', area: 'karyawan', icon: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18.5 14.5a6.5 6.5 0 0 1 3 5.5', children: [{ path: '/karyawan/data', label: 'Data Karyawan', area: 'karyawan', also: /^\/karyawan\/\d/ }, { path: '/karyawan/rekrutmen', label: 'Rekrutmen', area: 'rekrutmen' }, { path: '/karyawan/posisi', label: 'Setting Posisi Karyawan', area: 'karyawan', edit: true }] },
+    { path: '/karyawan', label: 'Karyawan', area: 'karyawan', icon: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18.5 14.5a6.5 6.5 0 0 1 3 5.5', children: [{ path: '/karyawan/data', label: 'Data Karyawan', area: 'karyawan', also: /^\/karyawan\/\d/ }, { path: '/karyawan/absen', label: 'Absen', area: 'absen', read: true }, { path: '/karyawan/rekrutmen', label: 'Rekrutmen', area: 'rekrutmen' }, { path: '/karyawan/posisi', label: 'Setting Posisi Karyawan', area: 'karyawan', edit: true }] },
     { path: '/manajemen-pengguna', label: 'Manajemen Pengguna', area: 'pengguna', icon: 'M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M3.5 20a6.5 6.5 0 0 1 9-6M18 13.5l3.5 1.3v2.4c0 2-1.4 3.4-3.5 4.3-2.1-.9-3.5-2.3-3.5-4.3v-2.4Z', children: [{ path: '/manajemen-pengguna/data', label: 'Data Pengguna', area: 'pengguna' }, { path: '/manajemen-pengguna/hak-akses', label: 'Hak Akses', area: 'pengguna' }] },
     { path: '/konfigurasi', label: 'Konfigurasi', area: 'konfigurasi', icon: 'M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1M12 18.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13' },
     { path: '/log-aktivitas', label: 'Log Aktivitas', area: 'log', icon: 'M4 12a8 8 0 1 0 2.5-5.8L4 8.5M4 4v4.5h4.5M12 7.5V12l3 2' },
   ];
-  const shown = (m) => !m.area || (m.edit ? edits(m.area) : sees(m.area));
+  const shown = (m) => !m.area || (m.edit ? edits : m.read ? reads : sees)(m.area);
   let MENU = $derived(ALL.filter(shown).map((m) => {
     const children = m.children?.filter(shown);
     return children?.length ? { ...m, children } : { ...m, children: undefined };
@@ -59,10 +61,22 @@
     if (child || active?.children) expanded[active.path] = true;
   });
 
+  // Karyawan yang belum absen masuk hari ini wajib mengizinkan kamera dan lokasi dulu. Yang sudah absen dari HP tetap bisa memakai laptop.
+  absen.data = null;
+  absen.error = '';
+  let checked = $state(false);
+  const recheck = () => Promise.all([loadAbsen(), checkPermits()]);
+  recheck().then(() => (checked = true));
+  $effect(() => {
+    const timer = setInterval(() => { if (!document.hidden) loadAbsen(); }, 600000); // hari bisa berganti selagi halamannya terbuka
+    return () => clearInterval(timer);
+  });
+  let locked = $derived(!!absen.data?.required && absen.data.next === 'masuk' && !absen.allowed);
+
   // Beranda tidak memakai sidebar, karena semua menunya sudah ada di halamannya.
-  let home = $derived(path === '/');
+  let home = $derived(path === '/' || locked || !checked);
   // Halaman konfigurasi property dan profile karyawan memakai banner selebar halaman.
-  let wide = $derived(path.startsWith('/management-property/') || (/^\/karyawan\/\d/.test(path) && reads('karyawan')));
+  let wide = $derived(!home && (path.startsWith('/management-property/') || (/^\/karyawan\/\d/.test(path) && reads('karyawan'))));
 
   function open(event, to) {
     // Buka di tab baru tetap berjalan seperti biasa.
@@ -118,6 +132,7 @@
 </script>
 
 <svelte:head><title>{child?.label ?? active?.label ?? 'Beranda'} · Mesvara</title></svelte:head>
+<svelte:document onvisibilitychange={() => { if (!document.hidden) recheck(); }} />
 <svelte:window onpopstate={onBack} onbeforeunload={(e) => { if (page.unsaved) e.preventDefault(); }} onresize={() => { if (innerWidth > 900) drawer.close(); }} />
 
 {#snippet icon(d)}
@@ -206,7 +221,9 @@
 
   <main aria-label={child?.label ?? active?.label ?? 'Mesvara'}>
     <div class="body">
-    {#if !active || barred}
+    {#if !checked}<!-- menunggu keterangan absen, supaya menunya tidak sempat terlihat -->
+    {:else if locked}<AbsenDulu name={user.name || user.username} />
+    {:else if !active || barred}
       <p class="barred">Akun ini tidak punya akses ke halaman ini. <a href={MENU[0].path} onclick={(e) => open(e, MENU[0].path)}>Buka {MENU[0].label}</a></p>
     {:else if active.path === '/'}
       <Beranda {user} menu={MENU.slice(1)} {open} />

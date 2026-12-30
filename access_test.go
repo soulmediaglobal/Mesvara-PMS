@@ -19,7 +19,7 @@ func TestHakAksesMencakupSemua(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	free := []string{"POST /api/login", "POST /api/logout", "GET /api/me", "GET /api/me/foto", "PUT /api/password"}
+	free := []string{"POST /api/login", "POST /api/logout", "GET /api/me", "GET /api/me/foto", "GET /api/me/absen", "POST /api/me/absen", "GET /api/me/absen/{id}/foto", "GET /api/me/absen/{id}/surat", "PUT /api/password"}
 	routes := map[string]bool{}
 	for _, m := range regexp.MustCompile(`"((?:GET|POST|PUT|DELETE|PATCH) /api/[^"]+)", (s\.\w+)`).FindAllStringSubmatch(string(src), -1) {
 		routes[m[1]] = true

@@ -11,6 +11,15 @@ import (
 
 // staff hanya meneruskan permintaan dari akun yang sedang masuk. Pemilik villa belum punya akses.
 func (s *server) staff(next func(http.ResponseWriter, *http.Request, User)) http.HandlerFunc {
+	return s.signedIn(next, false)
+}
+
+// everyone untuk urusan akun itu sendiri, misalnya absen, jadi tidak butuh hak akses menu mana pun.
+func (s *server) everyone(next func(http.ResponseWriter, *http.Request, User)) http.HandlerFunc {
+	return s.signedIn(next, true)
+}
+
+func (s *server) signedIn(next func(http.ResponseWriter, *http.Request, User), own bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cookie, err := r.Cookie(cookieName)
 		if err != nil {
@@ -27,7 +36,7 @@ func (s *server) staff(next func(http.ResponseWriter, *http.Request, User)) http
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "tidak punya akses"})
 		case user.MustChange:
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "ganti password awal dulu"})
-		case !user.allowed(r.Pattern):
+		case !own && !user.allowed(r.Pattern):
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "tidak punya akses"})
 		default:
 			if hidden, err := s.hidden(r, user); err != nil {

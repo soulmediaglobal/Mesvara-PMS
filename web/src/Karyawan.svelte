@@ -1,6 +1,7 @@
 <!-- Menu Karyawan: ringkasan dan daftar di /karyawan/data, halaman tiap orang di /karyawan/{nomor}/{tab}, posisi di /karyawan/posisi, dan rekrutmen di /karyawan/rekrutmen. -->
 <script>
   import './config.css';
+  import Absen from './Absen.svelte';
   import EmployeeForm from './EmployeeForm.svelte';
   import EmployeePage from './EmployeePage.svelte';
   import PositionPage from './PositionPage.svelte';
@@ -75,7 +76,9 @@
           {/if}
 {/snippet}
 
-{#if /^\d/.test(id) && reads('karyawan')}
+{#if id === 'absen'}
+  {#key parts[1]}<Absen start={parts[1]} />{/key}
+{:else if /^\d/.test(id) && reads('karyawan')}
   {#if person}{#key person.id}<EmployeePage employee={person} positions={data.positions} tab={parts[1] ?? ''} {flash} {open} onSaved={saved} onReload={load} />{/key}
   {:else}
     <div class="cfg bare">

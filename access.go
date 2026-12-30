@@ -35,6 +35,7 @@ const (
 	areaPay          = "gaji"
 	areaDocument     = "dokumen"
 	areaRecruit      = "rekrutmen"
+	areaAttendance   = "absen" // daftar absen semua karyawan. Absen sendiri tidak butuh hak akses
 	areaConfig       = "konfigurasi"
 	areaAccount      = "pengguna"
 	areaLog          = "log"
@@ -61,6 +62,7 @@ var accessAreas = []accessArea{
 	{areaPay, "Gaji Karyawan", nil},
 	{areaDocument, "Dokumen Karyawan", nil},
 	{areaRecruit, "Rekrutmen", map[string]string{"Finance": "Tanpa CV, KTP, dan file kontrak"}},
+	{areaAttendance, "Absen Karyawan", map[string]string{"Finance": "Jam kerja dan keterangan hari di tab Kehadiran, tanpa selfie, lokasi, dan surat dokter"}},
 	{areaConfig, "Konfigurasi", nil},
 	{areaAccount, "Manajemen Pengguna", nil},
 	{areaLog, "Log Aktivitas", nil},
@@ -71,7 +73,7 @@ var roleAccess = map[string]map[string]accessLevel{
 	superAdminRole: everything(areaLog),
 	adminRole:      everything(),
 	"Finance": {areaDashboard: view, areaRegistration: view, areaProfile: view, areaPrice: view, areaRoom: view, areaTeam: view, areaBooking: view,
-		areaActivity: edit, areaCash: edit, areaEmployee: view, areaPay: view, areaRecruit: partly},
+		areaActivity: edit, areaCash: edit, areaEmployee: view, areaPay: view, areaRecruit: partly, areaAttendance: partly},
 	"Operasional":      {areaProfile: partly, areaPrice: view, areaRoom: edit, areaTeam: edit, areaBooking: edit, areaActivity: edit, areaEmployee: partly},
 	"Cleaning Service": {areaRoom: view, areaBooking: partly, areaActivity: partly},
 	"Staf Lain":        {},
@@ -79,7 +81,7 @@ var roleAccess = map[string]map[string]accessLevel{
 
 func everything(also ...string) map[string]accessLevel {
 	all := map[string]accessLevel{}
-	for _, key := range append(also, areaDashboard, areaRegistration, areaProfile, areaPrice, areaRoom, areaTeam, areaBooking, areaActivity, areaCash, areaEmployee, areaPay, areaDocument, areaRecruit, areaConfig, areaAccount) {
+	for _, key := range append(also, areaDashboard, areaRegistration, areaProfile, areaPrice, areaRoom, areaTeam, areaBooking, areaActivity, areaCash, areaEmployee, areaPay, areaDocument, areaRecruit, areaAttendance, areaConfig, areaAccount) {
 		all[key] = edit
 	}
 	return all
@@ -215,6 +217,7 @@ var routeNeeds = map[string][]need{
 	"PUT /api/karyawan/{id}":                       {{areaEmployee, edit}},
 	"GET /api/karyawan/{id}/foto":                  {{areaEmployee, view}},
 	"PUT /api/karyawan/{id}/foto":                  {{areaEmployee, edit}},
+	"GET /api/karyawan/{id}/absen":                 {{areaAttendance, partly}}, // isinya disaring di trimMark
 	"GET /api/karyawan/{id}/gaji":                  {{areaPay, view}},
 	"PUT /api/karyawan/{id}/gaji":                  {{areaPay, edit}},
 	"GET /api/karyawan/{id}/dokumen":               {{areaDocument, view}},
@@ -222,6 +225,14 @@ var routeNeeds = map[string][]need{
 	"POST /api/posisi":                             {{areaEmployee, edit}},
 	"PUT /api/posisi/{id}":                         {{areaEmployee, edit}},
 	"DELETE /api/posisi/{id}":                      {{areaEmployee, edit}},
+	"GET /api/absen":                               {{areaAttendance, view}},
+	"PUT /api/absen":                               {{areaAttendance, edit}},
+	"PUT /api/absen/keterangan":                    {{areaAttendance, edit}},
+	"PUT /api/absen/surat":                         {{areaAttendance, edit}},
+	"PUT /api/absen/jam-kerja":                     {{areaAttendance, edit}},
+	"POST /api/absen/lokasi":                       {{areaAttendance, edit}},
+	"PUT /api/absen/lokasi/{id}":                   {{areaAttendance, edit}},
+	"DELETE /api/absen/lokasi/{id}":                {{areaAttendance, edit}},
 	"GET /api/kandidat":                            {{areaRecruit, partly}},
 	"GET /api/kandidat/{id}":                       {{areaRecruit, partly}},
 	"POST /api/kandidat":                           {{areaRecruit, edit}},

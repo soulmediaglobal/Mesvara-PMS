@@ -13,7 +13,6 @@ import (
 	"net/url"
 	"os"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -157,19 +156,24 @@ func (s *server) sendFileID(w http.ResponseWriter, r *http.Request, table string
 		serverError(w, err)
 		return
 	}
+	if errors.Is(err, sql.ErrNoRows) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": errNotFound.Error()})
+		return
+	}
+	s.sendNamed(w, r, name, contentType, original)
+}
+
+// sendNamed mengirim satu file dari penyimpanan foto. Hak aksesnya sudah diperiksa pemanggilnya.
+func (s *server) sendNamed(w http.ResponseWriter, r *http.Request, name, contentType, original string) {
 	etag := `"` + name + `"` // isi file tidak pernah berubah, jadi yang sudah ada di browser tidak perlu diambil lagi
-	if err == nil && r.Header.Get("If-None-Match") == etag {
+	if r.Header.Get("If-None-Match") == etag {
 		w.Header().Set("Cache-Control", "private, no-cache")
 		w.Header().Set("ETag", etag)
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	var file io.ReadSeekCloser
-	var modified time.Time
-	if err == nil {
-		file, modified, err = s.files.get(r.Context(), name)
-	}
-	if errors.Is(err, sql.ErrNoRows) || errors.Is(err, os.ErrNotExist) {
+	file, modified, err := s.files.get(r.Context(), name)
+	if errors.Is(err, os.ErrNotExist) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": errNotFound.Error()})
 		return
 	}

@@ -136,7 +136,7 @@
         </tbody>
       </table>
     </div>
-    <p class="soft about after">r00t bisa membuka semuanya. "Staf Lain" sengaja belum bisa membuka apa pun sampai isinya ditentukan.</p>
+    <p class="soft about after">r00t bisa membuka semuanya. "Staf Lain" sengaja belum bisa membuka apa pun sampai isinya ditentukan. Absen sendiri tidak butuh hak akses, cukup akunnya tersambung ke data karyawan.</p>
   {:else if data}
     {#if form}
       <form class="vf box" novalidate onsubmit={save}>

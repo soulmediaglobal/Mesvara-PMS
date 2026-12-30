@@ -2,6 +2,7 @@
 <script>
   import latar from './assets/latar.webp';
   import './config.css';
+  import EmployeeAttendance from './EmployeeAttendance.svelte';
   import EmployeeDocuments from './EmployeeDocuments.svelte';
   import EmployeeForm from './EmployeeForm.svelte';
   import EmployeeHistory from './EmployeeHistory.svelte';
@@ -18,6 +19,7 @@
     { label: 'Ringkasan', path: '', area: 'karyawan', icon: 'M4 4h7v9H4ZM13 4h7v5h-7ZM13 11h7v9h-7ZM4 15h7v5H4Z' },
     { label: 'Profile', path: 'profile', area: 'karyawan', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4.5 20.5a7.5 7.5 0 0 1 15 0' },
     { label: 'Penugasan', path: 'penugasan', area: 'karyawan', icon: 'M3 11.5 12 5l9 6.5M5.5 10v10h13V10M10 20v-5h4v5' },
+    { label: 'Kehadiran', path: 'kehadiran', area: 'absen', icon: 'M4 6h16v14H4ZM8 3v5M16 3v5M4 10.5h16M9 15l2 2 4-4' },
     { label: 'Dokumen', path: 'dokumen', area: 'dokumen', staff: true, icon: 'M14 3H6v18h12V7ZM14 3v4h4M9 12h6M9 16h4' },
     { label: 'Gaji', path: 'gaji', area: 'gaji', staff: true, icon: 'M3 6.5h18v11H3ZM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5M6.5 12h.01M17.5 12h.01' },
     { label: 'Histori', path: 'histori', area: 'rekrutmen', staff: true, icon: 'M4 12a8 8 0 1 0 2.5-5.8L4 8.5M4 4v4.5h4.5M12 7.5V12l3 2' },
@@ -191,6 +193,8 @@
         <p class="soft">{a.startedOn ? day(a.startedOn) : 'Tanggal mulai belum diisi'}{a.endedOn ? ` sampai ${day(a.endedOn)}` : a.startedOn ? ' sampai sekarang' : ''}</p>
       </div>
     {:else}<p class="notice">{history ? 'Belum ada penugasan yang selesai.' : NOWORK}</p>{/each}
+  {:else if tab === 'kehadiran'}
+    <EmployeeAttendance employee={e} {open} />
   {:else if tab === 'dokumen'}
     <EmployeeDocuments employee={e} onSaved={done} />
   {:else if tab === 'gaji'}
